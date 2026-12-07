@@ -1,0 +1,17 @@
+{
+  "name": "flight-load-estimator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node -e \"require('fs').mkdirSync('public',{recursive:true});require('fs').copyFileSync('index.html','public/index.html')\"",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "jose": "^6.3.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.1"
+  }
+}
