@@ -89,12 +89,6 @@ input[aria-invalid=true]{border-color:#c0392b}
 .slh .auto{min-height:32px;font-size:13px;padding:0 10px}
 input[type=range]{padding:0;border:0;background:none;min-height:32px;accent-color:var(--blue)}
 @media(max-width:900px){.out{max-height:none;overflow:visible}}
-.ai{border-color:var(--blue)}
-.ai legend{color:var(--blue)}
-#aiStatus{font-size:14px;margin-top:8px}
-#aiStatus.err{color:#c0392b}
-.tag{display:inline-block;font:600 11px "IBM Plex Sans",system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#fff;background:var(--blue);border-radius:4px;padding:1px 6px;margin-left:8px;vertical-align:2px}
-ul.n a{color:var(--blue)}
 </style>
 </head>
 <body>
@@ -151,12 +145,6 @@ ul.n a{color:var(--blue)}
       </div>
     </fieldset>
   </details>
-  <fieldset class="ai" id="aiBox" hidden>
-    <legend>Claude check (current real-world data)</legend>
-    <p class="hint" style="margin:0 0 8px">Claude searches the web for the airline's real schedule, baggage rules, load factors and holidays, then corrects the estimate for every flight above. Takes up to two minutes and uses your Anthropic credit (roughly 10–30 cents per click).</p>
-    <div class="btns" style="margin-top:0"><button type="button" class="pri" id="aiGo">Ask Claude for a realistic estimate</button><button type="button" id="aiClear" hidden>Remove Claude values</button></div>
-    <div id="aiStatus" role="status"></div>
-  </fieldset>
   <div class="btns"><button type="button" id="clear">Reset optional fields and sliders</button></div>
   <fieldset style="margin-top:16px">
     <legend>Manual load adjustment</legend>
@@ -164,7 +152,7 @@ ul.n a{color:var(--blue)}
     <div class="sl"><div class="slh"><label for="cgR">Cargo / mail</label><output id="cgOut" for="cgR"></output><button type="button" class="auto" id="cgAuto">Auto</button></div><input id="cgR" type="range" min="0" step="50"></div>
     <div class="hint">Move a slider to override the estimate on all flights. Auto hands it back to the model.</div>
   </fieldset>
-  <p class="note">Estimates come from built-in rules of thumb (season, weekday, local time, route and carrier type), not from live booking data, unless Claude values are applied. Payload limits use typical published weights for the aircraft type.</p>
+  <p class="note">Estimates come from built-in rules of thumb (season, weekday, local time, route and carrier type), not from live booking data. Payload limits use typical published weights for the aircraft type.</p>
   <datalist id="apList"></datalist><datalist id="alList"></datalist>
 </form>
 </main>
@@ -284,7 +272,6 @@ const FLE = (() => {
     const wide = ac ? ac.wide : seats.total > 230;
     const rand = rng(`${(inp.flight||"").toUpperCase()}|${inp.date}|${inp.dep}|${inp.arr}|${inp.seed||0}`);
     const jit = (span) => inp.vary===false ? 0 : (rand()-0.5)*span;
-    const ai = inp.ai || null, srcOf = k => ai && ai[k] ? "ai" : "user"; // overrides come from you or from Claude
 
     // ---- load factor
     const base = {lcc:.92, leisure:.90, fsc:.82, regional:.74}[ct] + (dist>=3000 ? .04 : 0);
@@ -300,14 +287,13 @@ const FLE = (() => {
     else if(hol.summer && isBiz) holF = .95;
     let lf = clamp(base*f*dowF*todF*holF*(1+jit(.06)), .3, .99);
     let lfSrc = "model";
-    if(+inp.lf > 0){ lf = clamp(+inp.lf/100, .05, 1); lfSrc = srcOf("lf"); }
+    if(+inp.lf > 0){ lf = clamp(+inp.lf/100, .05, 1); lfSrc = "user"; }
 
     // ---- passengers
     const premF = isBiz ? .92 : isLei ? .68 : .82;
-    const byClass = seats.classes.map(c => { const l = c.cls==="Y" || lfSrc!=="model" ? lf : clamp(lf*premF, .1, 1); return {cls:c.cls, seats:c.n, pax:Math.min(c.n, Math.round(c.n*l))}; });
+    const byClass = seats.classes.map(c => { const l = c.cls==="Y" || lfSrc==="user" ? lf : clamp(lf*premF, .1, 1); return {cls:c.cls, seats:c.n, pax:Math.min(c.n, Math.round(c.n*l))}; });
     const pax = byClass.reduce((s,c)=>s+c.pax,0);
-    let chShare = rt==="business" ? .01 : rt==="mixed" ? (hol.summer||hol.xmas||hol.easter ? .07 : .03) : (hol.summer||hol.easter||hol.xmas||hol.autumn||hol.whitsun ? .14 : .05);
-    if(inp.chPct !== undefined && inp.chPct !== null && inp.chPct !== "" && +inp.chPct >= 0) chShare = clamp(+inp.chPct/100, 0, .4);
+    const chShare = rt==="business" ? .01 : rt==="mixed" ? (hol.summer||hol.xmas||hol.easter ? .07 : .03) : (hol.summer||hol.easter||hol.xmas||hol.autumn||hol.whitsun ? .14 : .05);
     const yPax = (byClass.find(c=>c.cls==="Y")||{pax:0}).pax;
     const chd = Math.round(yPax*chShare), adt = pax-chd, inf = Math.round(pax*chShare*.2);
 
@@ -318,7 +304,6 @@ const FLE = (() => {
     if(rt==="leisure" && (hol.summer || hol.xmas)) bpp *= 1.04;
     bpp *= 1 - .3*chShare;
     bpp = clamp(bpp*(1+jit(.12)), .1, 1.7);
-    if(+inp.bpp > 0) bpp = clamp(+inp.bpp, .05, 2);
     const bags = Math.round(pax*bpp);
     let bagKg = {business:11.5, mixed:13, leisure:15.2, ski:17.5}[rt];
     if(dist>=3000) bagKg += 2; if(dist>=6000) bagKg += 2;
@@ -326,7 +311,7 @@ const FLE = (() => {
     if(ct==="lcc") bagKg += 1.2; // people pay per bag and fill it
     bagKg = clamp(bagKg + jit(1), 9, 21);
     let bagSrc = "model";
-    if(+inp.bagW > 0){ bagKg = +inp.bagW; bagSrc = srcOf("bagW"); }
+    if(+inp.bagW > 0){ bagKg = +inp.bagW; bagSrc = "user"; }
     const overShare = rt==="business" ? .02 : rt==="mixed" ? .04 : rt==="ski" ? .12 : .07;
     const bagTotal = Math.round(bags*bagKg);
 
@@ -334,7 +319,7 @@ const FLE = (() => {
     const rW = r => REGION_W[r] || 84;
     let adtKg = dep||arr ? (rW(dep?CTRY[dep.cc][2]:CTRY[arr.cc][2]) + rW(arr?CTRY[arr.cc][2]:CTRY[dep.cc][2]))/2 : 84;
     let pwSrc = "region";
-    if(+inp.paxW > 0){ adtKg = +inp.paxW; pwSrc = srcOf("paxW"); }
+    if(+inp.paxW > 0){ adtKg = +inp.paxW; pwSrc = "user"; }
     const paxKg = Math.round(adt*adtKg + chd*35 + inf*10);
 
     // ---- limits
@@ -359,7 +344,7 @@ const FLE = (() => {
     else if(ct==="regional"){ cargo = clamp(120, 0, room); cReason = "mail only, small hold"; }
     else { cargo = fscCargo(); cReason = wide ? "freight and mail in the belly" : "mail and small freight"; }
     let cargoSrc = "model";
-    if(inp.cargoKg !== undefined && inp.cargoKg !== null && inp.cargoKg !== "" && +inp.cargoKg >= 0){ cargoSrc = srcOf("cargoKg"); cargo = +inp.cargoKg; cReason = cargoSrc==="ai" ? "Claude estimate from current airline info" : "set by you"; }
+    if(inp.cargoKg !== undefined && inp.cargoKg !== null && inp.cargoKg !== "" && +inp.cargoKg >= 0){ cargo = +inp.cargoKg; cReason = "set by you"; cargoSrc = "user"; }
     cargo = Math.max(0, Math.round(cargo/10)*10);
 
     const payload = paxKg + bagTotal + cargo;
@@ -381,8 +366,7 @@ const FLE = (() => {
       who = `${homeNat} holidaymakers ${returning?`returning home after a week or two in ${holEnd.city}`:`heading to ${holEnd?holEnd.city:"the sun"}`}: ${fam}. Some ${holNat ? holNat+" residents and " : ""}visiting-friends-and-relatives travellers, very few business passengers. ${tod}, ${sub==="winter-sun"?"winter sun":"sun and beach"} profile, ${returning?"souvenirs make bags heavier":"bags packed for the whole stay"}.`;
     } else who = `A mix of city-break tourists, visiting friends and relatives and some business travellers${hol.summer?", more families during school holidays":""}. Moderate bag share.`;
 
-    if(ai && ai.notes) ai.notes.forEach(x => notes.push("Claude: " + x));
-    notes.push(`Adult ${adtKg.toFixed(adtKg%1?1:0)} kg ${pwSrc==="user"?"(your value)":pwSrc==="ai"?"(Claude)":"(regional standard incl. hand baggage)"}, child 35 kg, infant 10 kg.`);
+    notes.push(`Adult ${adtKg.toFixed(adtKg%1?1:0)} kg ${pwSrc==="user"?"(your value)":"(regional standard incl. hand baggage)"}, child 35 kg, infant 10 kg.`);
     if(lfSrc==="model") notes.push(`Load factor from ${CT_LABEL[ct]} base ${Math.round(base*100)} %, season ×${f.toFixed(2)}, weekday ×${dowF.toFixed(2)}, time of day ×${todF.toFixed(2)}${holF!==1?`, holidays ×${holF.toFixed(2)}`:""}.`);
     notes.push(`School holidays use a general European calendar; check local dates for your route.`);
     if(!ac) notes.push("Unknown aircraft type: no payload limit check.");
@@ -399,17 +383,15 @@ const FLE = (() => {
       paxWeight:{adultKg:adtKg, totalKg:paxKg, src:pwSrc},
       cargo:{kg:cargo, reason:cReason, src:cargoSrc},
       payload:{kg:payload, max:maxPl, dow, mzfw, zfw: dow ? dow+payload : null},
-      summary: ai && ai.summary ? ai.summary : who, ai: !!ai, sources: ai && ai.sources || [], input: inp,
+      summary: who,
     };
   }
   const addDays = (ds, k) => { const [y,m,d] = ds.split("-").map(Number); return new Date(Date.UTC(y,m-1,d+k)).toISOString().slice(0,10); };
   // Follow-on flights with the same aircraft, airline, seats and settings as the first flight.
   // leg.kind "return": back to the previous departure airport (flight number optional);
   // leg.kind "next": needs flight, arr and time. A departure time not later than the previous one means the next day.
-  // adjust(inp) may return a changed input per flight (used for Claude values).
-  function rotation(base, legs, adjust){
-    const est = inp => estimate(adjust ? adjust(inp) : inp);
-    const results = [est(base)];
+  function rotation(base, legs){
+    const results = [estimate(base)];
     let prev = base, prevOk = results[0].ok;
     (legs||[]).forEach(l => {
       const isRet = l.kind==="return", flight = (l.flight||"").trim();
@@ -424,7 +406,7 @@ const FLE = (() => {
       if(errors.length){ results.push({ok:false, errors, kind:l.kind, flight:flight.toUpperCase(), route:{dep:dep.toUpperCase(), arr:arr.toUpperCase()}}); prevOk = false; prev = {...prev, dep, arr}; return; }
       const date = l.time <= (prev.time||"12:00") ? addDays(prev.date, 1) : prev.date;
       const inp = {...base, flight, dep, arr, date, time:l.time};
-      const r = est(inp); r.kind = l.kind; results.push(r);
+      const r = estimate(inp); r.kind = l.kind; results.push(r);
       prev = inp; prevOk = r.ok;
     });
     return results;
@@ -510,9 +492,9 @@ function card(r, i, total){
       <div class="meta">${r.route.distKnown ? n(r.route.distKm)+" km" : "distance ?"} · <span class="c">${esc(r.route.label)}</span> · ${esc(r.time.season)} · ${esc(r.carrierLabel)}</div>
       ${cabin(r)}</div>
     <div class="tiles">
-      ${tile("Passengers", r.pax.total, `ADT ${r.pax.adults} · CHD ${r.pax.children} · INF ${r.pax.infants}<br>Load factor <b class="${r.lfSrc === "user" ? "a" : "g"}">${Math.round(r.lf*100)} %</b>${r.lfSrc === "user" ? " (manual)" : r.lfSrc === "ai" ? " (Claude)" : ""}${cls}`, "var(--g)")}
+      ${tile("Passengers", r.pax.total, `ADT ${r.pax.adults} · CHD ${r.pax.children} · INF ${r.pax.infants}<br>Load factor <b class="${r.lfSrc === "user" ? "a" : "g"}">${Math.round(r.lf*100)} %</b>${r.lfSrc === "user" ? " (manual)" : ""}${cls}`, "var(--g)")}
       ${tile("Checked bags", r.bags.count, `${r.bags.perPax.toFixed(2)} per passenger`, "var(--c)")}
-      ${tile("Bag weight", `${n(r.bags.totalKg)} <small>kg</small>`, `avg ${r.bags.avgKg.toFixed(1)} kg${r.bags.src === "user" ? " (yours)" : r.bags.src === "ai" ? " (Claude)" : ""} · ~${Math.round(r.bags.overShare*100)} % over 23 kg`, "var(--c)")}
+      ${tile("Bag weight", `${n(r.bags.totalKg)} <small>kg</small>`, `avg ${r.bags.avgKg.toFixed(1)} kg${r.bags.src === "user" ? " (yours)" : ""} · ~${Math.round(r.bags.overShare*100)} % over 23 kg`, "var(--c)")}
       ${tile("Pax weight", `${n(r.paxWeight.totalKg)} <small>kg</small>`, `ADT ${r.paxWeight.adultKg.toFixed(r.paxWeight.adultKg%1 ? 1 : 0)} · CHD 35 · INF 10 kg`, "var(--g)")}
       ${tile("Cargo / mail", `${n(r.cargo.kg)} <small>kg</small>`, `<span class="${r.cargo.src === "user" ? "a" : ""}">${esc(r.cargo.reason)}</span>`, "var(--m)")}
       ${p.zfw ? tile("Zero fuel weight", `${n(p.zfw)} <small>kg</small>`, `MZFW ${n(p.mzfw)} · DOW ${n(p.dow)} · ${p.zfw > p.mzfw ? '<b class="a">OVER</b>' : '<b class="g">OK</b>'}`, "var(--blue)") : ""}
@@ -522,8 +504,8 @@ function card(r, i, total){
       ${tile("For your sim", `<span class="sim">PAX ${r.pax.total} · BAGS ${n(r.bags.totalKg)} kg · FREIGHT ${n(r.cargo.kg)} kg</span>`, "", "var(--blue)", true)}
     </div>
     ${r.warnings.length ? `<div class="box" style="border-color:var(--a)"><div class="lab a">Check</div><ul class="n">${r.warnings.map(w => `<li class="a">${esc(w)}</li>`).join("")}</ul></div>` : ""}
-    <div class="box"><div class="lab">Who's on board${r.ai ? '<span class="tag">Claude</span>' : ""}</div><p class="para">${esc(r.summary)}</p></div>
-    <div class="box"><details><summary>Assumptions${r.sources.length ? " and sources" : ""}</summary><ul class="n">${r.notes.map(x => `<li>${esc(x)}</li>`).join("")}${r.sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a></li>`).join("")}</ul></details></div>
+    <div class="box"><div class="lab">Who's on board</div><p class="para">${esc(r.summary)}</p></div>
+    <div class="box"><details><summary>Assumptions</summary><ul class="n">${r.notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details></div>
   </div>`;
 }
 
@@ -539,12 +521,12 @@ function sliders(r){
   $("lfAuto").hidden = !lf; $("cgAuto").hidden = !cg;
   if(!r || !r.ok){ $("lfOut").textContent = lf ? `${manual.lf} % · manual` : "auto"; $("cgOut").textContent = cg ? `${n(manual.cargoKg)} kg · manual` : "auto"; return; }
   const lfv = lf ? +manual.lf : Math.round(r.lf*100);
-  $("lfR").value = lfv; $("lfOut").textContent = `${lfv} % · ${lf ? "manual" : r.lfSrc === "ai" ? "Claude" : "auto"}`;
+  $("lfR").value = lfv; $("lfOut").textContent = `${lfv} % · ${lf ? "manual" : "auto"}`;
   const room = r.payload.max ? r.payload.max - r.paxWeight.totalKg - r.bags.totalKg : (r.wide ? 20000 : 3000);
   const max = Math.max(500, Math.ceil(Math.max(room, cg ? +manual.cargoKg : 0, r.cargo.kg)/50)*50);
   $("cgR").max = max;
   const cgv = cg ? +manual.cargoKg : r.cargo.kg;
-  $("cgR").value = cgv; $("cgOut").textContent = `${n(cgv)} kg · ${cg ? "manual" : r.cargo.src === "ai" ? "Claude" : "auto"}`;
+  $("cgR").value = cgv; $("cgOut").textContent = `${n(cgv)} kg · ${cg ? "manual" : "auto"}`;
 }
 
 function render(){
@@ -552,8 +534,7 @@ function render(){
   const inp = read(); store.set("fle-input", inp);
   const base = {...inp}; delete base.legs; delete base.ret; delete base.retFlight; delete base.retTime;
   const extra = inp.ret ? [{kind:"return", flight:inp.retFlight, time:inp.retTime}] : legs.map(l => ({kind:"next", ...l}));
-  const rs = FLE.rotation(base, extra, withClaude);
-  aiInfo(rs);
+  const rs = FLE.rotation(base, extra);
   document.querySelectorAll("#legs .legf").forEach((el, i) => { const r = rs[i+1]; el.querySelectorAll("input").forEach(x => x.setAttribute("aria-invalid", !!(r && !r.ok && x.value.trim() === "" && rs[i].ok))); });
   sliders(rs[0]);
   $("scr").innerHTML = overview(rs) + rs.map((r, i) => card(r, i, rs.length)).join("");
@@ -574,62 +555,6 @@ $("addLeg").addEventListener("click", () => { legs.push({flight:"", arr:"", time
 $("legs").addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if(!b) return; legs.splice(+b.dataset.rm, 1); drawLegs(); render(); });
 $("lfAuto").addEventListener("click", () => { manual.lf = ""; render(); $("lfR").focus(); });
 $("cgAuto").addEventListener("click", () => { manual.cargoKg = ""; render(); $("cgR").focus(); });
-// ===== Claude (only in the private Cloudflare version; GitHub Pages keeps the built-in rules) =====
-let aiCache = store.get("fle-ai", {}), aiReady = false, aiBusy = false;
-const legKey = i => [i.flight, i.airline, i.dep, i.arr, i.date, i.time, i.aircraft, i.seats].map(x => String(x || "").trim().toUpperCase()).join("|");
-// Claude values fill in only what you left on Auto / blank; your own fields and sliders win.
-function withClaude(inp){
-  const c = aiCache[legKey(inp)];
-  if(!c) return inp;
-  const o = {...inp}, ai = {summary:c.summary, notes:c.notes, sources:c.sources};
-  const set = (k, v) => { if(v !== null && v !== undefined && (o[k] === "" || o[k] === undefined || o[k] === "auto")){ o[k] = v; ai[k] = true; } };
-  set("lf", c.loadFactorPct); set("bagW", c.avgBagKg); set("paxW", c.adultKg); set("cargoKg", c.cargoKg);
-  set("carrierType", c.carrierType); set("routeType", c.routeType); set("bpp", c.bagsPerPax); set("chPct", c.childPct);
-  o.ai = ai;
-  return o;
-}
-function aiInfo(rs){
-  if(!aiReady || aiBusy) return;
-  const ok = rs.filter(r => r.ok), used = ok.filter(r => r.ai).length;
-  $("aiClear").hidden = !Object.keys(aiCache).length;
-  $("aiGo").textContent = used ? "Ask Claude again" : "Ask Claude for a realistic estimate";
-  $("aiStatus").className = "";
-  $("aiStatus").textContent = !ok.length ? "Complete the flight first." : used === ok.length ? `Claude values applied to ${used === 1 ? "this flight" : `all ${used} flights`}.` : used ? `Claude values applied to ${used} of ${ok.length} flights. Ask again for the changed ones.` : "Currently showing the built-in estimate.";
-}
-async function askClaude(){
-  const inp = read(), base = {...inp}; delete base.legs; delete base.ret; delete base.retFlight; delete base.retTime;
-  const extra = inp.ret ? [{kind:"return", flight:inp.retFlight, time:inp.retTime}] : legs.map(l => ({kind:"next", ...l}));
-  const rs = FLE.rotation(base, extra).filter(r => r.ok);
-  if(!rs.length){ $("aiStatus").textContent = "Complete the flight first."; return; }
-  const payload = {legs: rs.map(r => ({flight:r.input.flight, airline:r.input.airline, dep:r.input.dep, arr:r.input.arr, date:r.input.date, time:r.input.time, aircraft:r.input.aircraft, seats:r.input.seats,
-    baseline:{loadFactorPct:Math.round(r.lf*100), pax:r.pax.total, bagsPerPax:+r.bags.perPax.toFixed(2), avgBagKg:+r.bags.avgKg.toFixed(1), adultKg:r.paxWeight.adultKg, cargoKg:r.cargo.kg, carrierType:r.carrierType, routeType:r.route.type, maxPayloadKg:r.payload.max}}))};
-  aiBusy = true; $("aiGo").disabled = true; $("aiStatus").className = "";
-  const t0 = Date.now(), show = () => { $("aiStatus").textContent = `Claude is researching ${rs.length > 1 ? rs.length + " flights" : "the flight"}… ${Math.round((Date.now()-t0)/1000)} s`; };
-  show(); const tick = setInterval(show, 1000);
-  try {
-    const res = await fetch("/api/estimate", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(payload), credentials:"same-origin"});
-    const data = await res.json().catch(() => ({ok:false, error: res.status === 401 || res.redirected ? "Your sign-in has expired. Reload the page." : `Server answered ${res.status}.`}));
-    if(!data.ok) throw new Error(data.error || "Unknown error.");
-    data.legs.forEach(l => { const r = rs[l.index]; if(r) aiCache[legKey(r.input)] = {...l, sources:data.sources, at:Date.now()}; });
-    const keys = Object.keys(aiCache).sort((a, b) => aiCache[b].at - aiCache[a].at).slice(0, 40);
-    aiCache = Object.fromEntries(keys.map(k => [k, aiCache[k]])); store.set("fle-ai", aiCache);
-    aiBusy = false; render();
-  } catch(e){
-    aiBusy = false;
-    $("aiStatus").className = "err";
-    $("aiStatus").textContent = (e instanceof TypeError ? "No connection to the Worker. If your sign-in expired, reload the page." : e.message) + " The built-in estimate is still shown.";
-  } finally { clearInterval(tick); $("aiGo").disabled = false; }
-}
-$("aiGo").addEventListener("click", askClaude);
-$("aiClear").addEventListener("click", () => { aiCache = {}; store.set("fle-ai", aiCache); render(); });
-if(!/github\.io$/.test(location.hostname) && location.protocol !== "file:"){
-  fetch("/api/health", {credentials:"same-origin"}).then(r => r.json()).then(h => {
-    $("aiBox").hidden = false;
-    if(h.ok && h.claude){ aiReady = true; render(); }
-    else { $("aiGo").disabled = true; $("aiStatus").className = "err"; $("aiStatus").textContent = h.error || "ANTHROPIC_API_KEY is not set on the Worker."; }
-  }).catch(() => {});
-}
-
 $("clear").addEventListener("click", () => { ["paxW","bagW"].forEach(k => $(k).value = ""); ["carrierType","routeType","belly"].forEach(k => $(k).value = "auto"); manual = {lf:"", cargoKg:""}; render(); });
 
 write({...EXAMPLE, ...store.get("fle-input", {})});
