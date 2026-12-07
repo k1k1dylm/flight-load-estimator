@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flight Load Estimator</title>
+<meta name="claude:search" content="A flight planning helper for flight simulation that estimates passengers, checked bags, baggage weight, passenger weight, cargo and payload from route, date, UTC time, aircraft, airline and seat capacity. The result appears as a colour-coded cockpit-style printout with a cabin seat map and a payload bar. Also known as a load sheet calculator or payload estimator for MSFS, X-Plane and SimBrief planning.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for sim pilots, precise and quiet
+   IDEA an airline load sheet next to the ACARS/MCDU printout that answers it
+   PICTURE the live result: cabin seat map, payload bar and ECAM-coloured printout
+   COLOUR white sheet, ink, cockpit display black with ECAM green, cyan, amber, magenta
+   TYPE IBM Plex Sans for the form, IBM Plex Mono for the printout
+   LAYOUT laptop: form column left, printout right and sticky; phone: title, printout, form */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#0d1117,#e8ecf1);--mut:light-dark(#5b6470,#9aa4b1);--line:light-dark(#d9dee5,#2a313b);--field:light-dark(#ffffff,#151a21);--panel:light-dark(#f3f5f8,#141920);--blue:light-dark(#1240e0,#7b9bff);--scr:#06090d;--g:#3ee07a;--c:#36d6f0;--a:#ffb020;--m:#f064e0;--w:#f3f6f8;--d:#7d8894}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.top{background:var(--blue);color:#fff;padding:18px max(4vw,16px) 16px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+.top h1{margin:0;font-size:clamp(26px,3.4vw,36px);line-height:1.05;letter-spacing:-.02em;font-weight:700}
+.top p{margin:0;opacity:.88;font-size:15px}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;padding:24px max(4vw,16px) 48px;max-width:1320px;margin:0 auto;align-items:start}
+.out{position:sticky;top:16px;order:2}
+.form{order:1}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.out{position:static;order:1}.form{order:2}}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:14px 16px 16px;margin:0 0 16px;background:var(--panel)}
+legend{font-weight:600;padding:0 6px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+.full{grid-column:1/-1}
+@media(max-width:480px){.grid{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-size:14px;font-weight:500;margin-bottom:4px}
+label small{font-weight:400;color:var(--mut)}
+input,select{width:100%;font:16px "IBM Plex Sans",system-ui,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:7px;padding:9px 10px;min-height:44px}
+input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.hint{font-size:13px;color:var(--mut);margin-top:3px}
+.hint.warn{color:#b26a00}
+details>summary{cursor:pointer;font-weight:600;font-size:15px;min-height:32px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{font:500 15px "IBM Plex Sans",system-ui,sans-serif;min-height:44px;padding:0 14px;border-radius:7px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--blue)}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.scr{background:var(--scr);color:var(--w);border-radius:12px;padding:16px 18px 18px;font:14px/1.5 "IBM Plex Mono",ui-monospace,monospace;box-shadow:0 0 0 6px light-dark(#1b2129,#232a34)}
+.cabin{display:grid;grid-auto-flow:column;gap:2px;margin:4px 0 10px;overflow:hidden}
+.cabin i{display:block;width:100%;aspect-ratio:1;border-radius:2px;background:#1f2830}
+.cabin i.f{background:var(--g)}.cabin i.p{background:#1d3a44}.cabin i.pf{background:var(--c)}.cabin i.ai{height:3px;aspect-ratio:auto;background:transparent}
+.bar{display:flex;height:16px;border-radius:3px;overflow:hidden;background:#1f2830;margin:2px 0 4px}
+.bar span{display:block;height:100%}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--d);font-size:13px;margin-bottom:8px}
+.leg b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.rows{display:grid;grid-template-columns:max-content max-content minmax(0,1fr);gap:1px 14px;align-items:baseline}
+.rows .k{color:var(--d)}.rows .v{text-align:right;white-space:nowrap;font-weight:600}.rows .x{color:var(--d)}
+.hr{grid-column:1/-1;border-top:1px dashed #2c3640;margin:7px 0}
+.head{margin-bottom:8px}
+.t{font-size:13px;color:var(--d);margin:10px 0 2px}
+.para{white-space:normal;margin:0}
+@media(max-width:520px){.scr{padding:14px 12px;font-size:13px}.rows{grid-template-columns:max-content max-content}.rows .x{grid-column:1/-1;padding-left:1ch;margin-bottom:3px}}
+.g{color:var(--g)}.c{color:var(--c)}.a{color:var(--a)}.m{color:var(--m)}.w{color:var(--w)}.dd{color:var(--d)}
+ul.n{margin:4px 0 0;padding-left:2ch;color:var(--d);font-size:13px}
+ul.n li{margin:1px 0}
+.recent{margin-top:16px}
+.recent h2{font-size:15px;margin:0 0 6px}
+.recent ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.recent button{font:500 14px "IBM Plex Mono",monospace}
+.note{font-size:13px;color:var(--mut);margin-top:10px}
+.toast{color:var(--g);font-size:13px;min-height:18px;margin-top:6px}
+</style>
+</head>
+<body>
+<header class="top"><h1>Flight Load Estimator</h1><p>Passengers, bags, cargo and payload for your next sim flight</p></header>
+<main>
+<section class="out" aria-live="polite">
+  <div class="scr" id="scr"><div class="dd">Calculating…</div></div>
+  <div class="btns">
+    <button id="reroll" type="button">Re-roll variation</button>
+    <button id="cpTxt" type="button">Copy printout</button>
+    <button id="cpJson" type="button">Copy JSON</button>
+  </div>
+  <div class="toast" id="toast"></div>
+  <div class="recent" id="recentBox" hidden><h2>Recent flights</h2><ol id="recent"></ol></div>
+</section>
+
+<form class="form" id="f" autocomplete="off">
+  <fieldset>
+    <legend>Flight</legend>
+    <div class="grid">
+      <div><label for="flight">Flight number</label><input id="flight" placeholder="CS801"></div>
+      <div><label for="airline">Airline <small>name or ICAO</small></label><input id="airline" list="alList" placeholder="Chair Airlines (CSW)"><div class="hint" id="alHint"></div></div>
+      <div><label for="dep">Departure <small>IATA/ICAO</small></label><input id="dep" list="apList" placeholder="HER"><div class="hint" id="depHint"></div></div>
+      <div><label for="arr">Arrival <small>IATA/ICAO</small></label><input id="arr" list="apList" placeholder="ZRH"><div class="hint" id="arrHint"></div></div>
+      <div><label for="date">Departure date</label><input id="date" type="date"></div>
+      <div><label for="time">Departure time <small>UTC</small></label><input id="time" type="time"></div>
+      <div><label for="aircraft">Aircraft type</label><select id="aircraft"></select></div>
+      <div><label for="seats">Seat capacity <small>per class</small></label><input id="seats" placeholder="Y150 or C12 Y138"><div class="hint" id="seatHint"></div></div>
+    </div>
+  </fieldset>
+  <details open>
+    <summary>Fine-tuning (optional)</summary>
+    <fieldset style="margin-top:8px">
+      <legend>Leave on Auto or blank to let the estimator decide</legend>
+      <div class="grid">
+        <div><label for="carrierType">Carrier type</label><select id="carrierType"><option value="auto">Auto</option><option value="lcc">Low-cost</option><option value="leisure">Leisure / charter</option><option value="fsc">Full-service</option><option value="regional">Regional</option></select></div>
+        <div><label for="routeType">Route type</label><select id="routeType"><option value="auto">Auto</option><option value="business">Business</option><option value="mixed">Mixed</option><option value="leisure">Leisure (sun)</option><option value="ski">Leisure (ski)</option></select></div>
+        <div><label for="lf">Expected load factor <small>%</small></label><input id="lf" type="number" min="10" max="100" step="1" inputmode="numeric" placeholder="auto"></div>
+        <div><label for="belly">Belly cargo</label><select id="belly"><option value="auto">Auto</option><option value="yes">Yes</option><option value="no">No</option></select></div>
+        <div><label for="paxW">Adult pax weight <small>kg incl. hand bag</small></label><input id="paxW" type="number" min="50" max="120" step="0.5" inputmode="decimal" placeholder="auto (84)"></div>
+        <div><label for="bagW">Average bag weight <small>kg</small></label><input id="bagW" type="number" min="5" max="32" step="0.5" inputmode="decimal" placeholder="auto (13)"></div>
+        <div><label for="dow">Dry operating weight <small>kg</small></label><input id="dow" type="number" min="5000" step="10" inputmode="numeric" placeholder="from type"></div>
+        <div><label for="mzfw">Max zero fuel weight <small>kg</small></label><input id="mzfw" type="number" min="5000" step="10" inputmode="numeric" placeholder="from type"></div>
+        <div class="full"><label><input id="vary" type="checkbox" checked style="width:auto;min-height:0;margin-right:8px;vertical-align:-2px">Add realistic random variation (±3 %, repeatable per flight and date)</label></div>
+      </div>
+    </fieldset>
+  </details>
+  <div class="btns"><button class="pri" type="submit">Calculate and save to recent</button><button type="button" id="example">Load example CS801</button><button type="button" id="clear">Clear optional fields</button></div>
+  <p class="note">Estimates come from built-in rules of thumb (season, weekday, local time, route and carrier type), not from live booking data. Aircraft weights are typical published values; enter your sim aircraft's DOW and MZFW for exact limits.</p>
+  <datalist id="apList"></datalist><datalist id="alList"></datalist>
+</form>
+</main>
+
+<script>
+/* ===== Estimation engine: pure functions, no DOM. Reusable later as an API or for SimBrief / MSFS. ===== */
+const FLE = (() => {
+  // code: [name, demonym, region, std UTC offset, dst rule]
+  const CTRY = {DE:["Germany","German","EU",1,"EU"],CH:["Switzerland","Swiss","EU",1,"EU"],AT:["Austria","Austrian","EU",1,"EU"],GB:["the UK","British","EU",0,"EU"],IE:["Ireland","Irish","EU",0,"EU"],FR:["France","French","EU",1,"EU"],NL:["the Netherlands","Dutch","EU",1,"EU"],BE:["Belgium","Belgian","EU",1,"EU"],LU:["Luxembourg","Luxembourgish","EU",1,"EU"],DK:["Denmark","Danish","EU",1,"EU"],SE:["Sweden","Swedish","EU",1,"EU"],NO:["Norway","Norwegian","EU",1,"EU"],FI:["Finland","Finnish","EU",2,"EU"],IS:["Iceland","Icelandic","EU",0,""],ES:["Spain","Spanish","EU",1,"EU"],PT:["Portugal","Portuguese","EU",0,"EU"],IT:["Italy","Italian","EU",1,"EU"],GR:["Greece","Greek","EU",2,"EU"],CY:["Cyprus","Cypriot","EU",2,"EU"],MT:["Malta","Maltese","EU",1,"EU"],TR:["Türkiye","Turkish","EU",3,""],HR:["Croatia","Croatian","EU",1,"EU"],ME:["Montenegro","Montenegrin","EU",1,"EU"],AL:["Albania","Albanian","EU",1,"EU"],BG:["Bulgaria","Bulgarian","EU",2,"EU"],RO:["Romania","Romanian","EU",2,"EU"],PL:["Poland","Polish","EU",1,"EU"],CZ:["Czechia","Czech","EU",1,"EU"],HU:["Hungary","Hungarian","EU",1,"EU"],SI:["Slovenia","Slovenian","EU",1,"EU"],RS:["Serbia","Serbian","EU",1,"EU"],LV:["Latvia","Latvian","EU",2,"EU"],LT:["Lithuania","Lithuanian","EU",2,"EU"],EE:["Estonia","Estonian","EU",2,"EU"],EG:["Egypt","Egyptian","AF",2,""],MA:["Morocco","Moroccan","AF",1,""],TN:["Tunisia","Tunisian","AF",1,""],AE:["the UAE","Emirati","ME",4,""],QA:["Qatar","Qatari","ME",3,""],IL:["Israel","Israeli","ME",2,"EU"],US:["the US","American","NA",-5,"US"],CA:["Canada","Canadian","NA",-5,"US"],MX:["Mexico","Mexican","LA",-6,""],DO:["the Dominican Republic","Dominican","LA",-4,""],CU:["Cuba","Cuban","LA",-5,""],JP:["Japan","Japanese","AS",9,""],CN:["China","Chinese","AS",8,""],HK:["Hong Kong","Hong Kong","AS",8,""],SG:["Singapore","Singaporean","AS",8,""],TH:["Thailand","Thai","AS",7,""],IN:["India","Indian","AS",5.5,""],MV:["the Maldives","Maldivian","AS",5,""],MU:["Mauritius","Mauritian","AF",4,""],ZA:["South Africa","South African","AF",2,""],KE:["Kenya","Kenyan","AF",3,""],BR:["Brazil","Brazilian","LA",-3,""],AU:["Australia","Australian","OC",10,""]};
+  // Adult standard mass incl. hand baggage by region (EASA 84 kg for Europe; others are rough survey-based values)
+  const REGION_W = {EU:84,NA:88,ME:82,AF:80,AS:75,LA:80,OC:86};
+  // IATA,ICAO,city,country,lat,lon,tags[,tz override]  tags: B business hub, M mixed, L sun leisure, W winter-sun leisure, S ski gateway
+  const AP_RAW = `FRA,EDDF,Frankfurt,DE,50.03,8.57,B|MUC,EDDM,Munich,DE,48.35,11.79,B|HAM,EDDH,Hamburg,DE,53.63,9.99,B|BER,EDDB,Berlin,DE,52.37,13.50,B|DUS,EDDL,Düsseldorf,DE,51.29,6.77,B|CGN,EDDK,Cologne/Bonn,DE,50.87,7.14,M|STR,EDDS,Stuttgart,DE,48.69,9.22,B|HAJ,EDDV,Hanover,DE,52.46,9.69,M|NUE,EDDN,Nuremberg,DE,49.50,11.08,M|LEJ,EDDP,Leipzig,DE,51.42,12.24,M|DRS,EDDC,Dresden,DE,51.13,13.77,M|BRE,EDDW,Bremen,DE,53.05,8.79,M|FMM,EDJA,Memmingen,DE,47.99,10.24,M|FDH,EDNY,Friedrichshafen,DE,47.67,9.51,M|PAD,EDLP,Paderborn,DE,51.61,8.62,M|DTM,EDLW,Dortmund,DE,51.52,7.61,M|NRN,EDLV,Weeze,DE,51.60,6.14,M|HHN,EDFH,Hahn,DE,49.95,7.26,M|ZRH,LSZH,Zurich,CH,47.46,8.55,B|GVA,LSGG,Geneva,CH,46.24,6.11,BS|BSL,LFSB,Basel,CH,47.60,7.53,M|BRN,LSZB,Bern,CH,46.91,7.50,M|VIE,LOWW,Vienna,AT,48.11,16.57,B|SZG,LOWS,Salzburg,AT,47.79,13.00,S|INN,LOWI,Innsbruck,AT,47.26,11.34,S|GRZ,LOWG,Graz,AT,46.99,15.44,M|LHR,EGLL,London Heathrow,GB,51.47,-0.45,B|LGW,EGKK,London Gatwick,GB,51.15,-0.19,M|STN,EGSS,London Stansted,GB,51.89,0.24,M|LTN,EGGW,London Luton,GB,51.87,-0.37,M|LCY,EGLC,London City,GB,51.50,0.05,B|MAN,EGCC,Manchester,GB,53.35,-2.27,M|BHX,EGBB,Birmingham,GB,52.45,-1.75,M|EDI,EGPH,Edinburgh,GB,55.95,-3.37,M|GLA,EGPF,Glasgow,GB,55.87,-4.43,M|BRS,EGGD,Bristol,GB,51.38,-2.72,M|DUB,EIDW,Dublin,IE,53.42,-6.27,B|CDG,LFPG,Paris CDG,FR,49.01,2.55,B|ORY,LFPO,Paris Orly,FR,48.72,2.38,M|NCE,LFMN,Nice,FR,43.66,7.22,L|LYS,LFLL,Lyon,FR,45.73,5.08,BS|MRS,LFML,Marseille,FR,43.44,5.22,M|TLS,LFBO,Toulouse,FR,43.63,1.37,B|BOD,LFBD,Bordeaux,FR,44.83,-0.72,M|GNB,LFLS,Grenoble,FR,45.36,5.33,S|CMF,LFLB,Chambéry,FR,45.64,5.88,S|AJA,LFKJ,Ajaccio,FR,41.92,8.80,L|BIA,LFKB,Bastia,FR,42.55,9.48,L|AMS,EHAM,Amsterdam,NL,52.31,4.76,B|EIN,EHEH,Eindhoven,NL,51.45,5.37,M|RTM,EHRD,Rotterdam,NL,51.96,4.44,M|BRU,EBBR,Brussels,BE,50.90,4.48,B|CRL,EBCI,Charleroi,BE,50.46,4.45,M|LUX,ELLX,Luxembourg,LU,49.63,6.21,B|CPH,EKCH,Copenhagen,DK,55.62,12.65,B|BLL,EKBI,Billund,DK,55.74,9.15,M|ARN,ESSA,Stockholm,SE,59.65,17.92,B|GOT,ESGG,Gothenburg,SE,57.66,12.28,M|OSL,ENGM,Oslo,NO,60.19,11.10,B|BGO,ENBR,Bergen,NO,60.29,5.22,M|HEL,EFHK,Helsinki,FI,60.32,24.96,B|RVN,EFRO,Rovaniemi,FI,66.56,25.83,W|KEF,BIKF,Reykjavik,IS,63.99,-22.62,M|MAD,LEMD,Madrid,ES,40.47,-3.56,B|BCN,LEBL,Barcelona,ES,41.30,2.08,M|PMI,LEPA,Palma de Mallorca,ES,39.55,2.74,L|IBZ,LEIB,Ibiza,ES,38.87,1.37,L|MAH,LEMH,Menorca,ES,39.86,4.22,L|AGP,LEMG,Málaga,ES,36.67,-4.50,L|ALC,LEAL,Alicante,ES,38.28,-0.56,L|VLC,LEVC,Valencia,ES,39.49,-0.48,M|SVQ,LEZL,Seville,ES,37.42,-5.89,M|BIO,LEBB,Bilbao,ES,43.30,-2.91,M|TFS,GCTS,Tenerife South,ES,28.04,-16.57,W,0|TFN,GCXO,Tenerife North,ES,28.48,-16.34,W,0|LPA,GCLP,Gran Canaria,ES,27.93,-15.39,W,0|ACE,GCRR,Lanzarote,ES,28.95,-13.61,W,0|FUE,GCFV,Fuerteventura,ES,28.45,-13.86,W,0|LIS,LPPT,Lisbon,PT,38.77,-9.13,M|OPO,LPPR,Porto,PT,41.24,-8.68,M|FAO,LPFR,Faro,PT,37.01,-7.97,L|FNC,LPMA,Funchal,PT,32.70,-16.77,W|PDL,LPPD,Ponta Delgada,PT,37.74,-25.70,L,-1|FCO,LIRF,Rome Fiumicino,IT,41.80,12.25,B|MXP,LIMC,Milan Malpensa,IT,45.63,8.72,B|LIN,LIML,Milan Linate,IT,45.45,9.28,B|BGY,LIME,Bergamo,IT,45.67,9.70,M|VCE,LIPZ,Venice,IT,45.51,12.35,M|NAP,LIRN,Naples,IT,40.89,14.29,M|BLQ,LIPE,Bologna,IT,44.53,11.29,M|FLR,LIRQ,Florence,IT,43.81,11.20,M|PSA,LIRP,Pisa,IT,43.68,10.39,M|TRN,LIMF,Turin,IT,45.20,7.65,M|CTA,LICC,Catania,IT,37.47,15.07,L|PMO,LICJ,Palermo,IT,38.18,13.10,L|CAG,LIEE,Cagliari,IT,39.25,9.06,L|OLB,LIEO,Olbia,IT,40.90,9.52,L|BRI,LIBD,Bari,IT,41.14,16.76,L|BDS,LIBR,Brindisi,IT,40.66,17.95,L|ATH,LGAV,Athens,GR,37.94,23.94,M|SKG,LGTS,Thessaloniki,GR,40.52,22.97,M|HER,LGIR,Heraklion,GR,35.34,25.18,L|CHQ,LGSA,Chania,GR,35.53,24.15,L|RHO,LGRP,Rhodes,GR,36.41,28.09,L|KGS,LGKO,Kos,GR,36.79,27.09,L|CFU,LGKR,Corfu,GR,39.60,19.91,L|JTR,LGSR,Santorini,GR,36.40,25.48,L|JMK,LGMK,Mykonos,GR,37.44,25.35,L|ZTH,LGZA,Zakynthos,GR,37.75,20.88,L|EFL,LGKF,Kefalonia,GR,38.12,20.50,L|PVK,LGPZ,Preveza,GR,38.93,20.77,L|SMI,LGSM,Samos,GR,37.69,26.91,L|LCA,LCLK,Larnaca,CY,34.88,33.62,L|PFO,LCPH,Paphos,CY,34.72,32.49,L|MLA,LMML,Malta,MT,35.86,14.48,L|IST,LTFM,Istanbul,TR,41.26,28.74,B|SAW,LTFJ,Istanbul Sabiha Gökçen,TR,40.90,29.31,M|AYT,LTAI,Antalya,TR,36.90,30.80,L|DLM,LTBS,Dalaman,TR,36.71,28.79,L|BJV,LTFE,Bodrum,TR,37.25,27.66,L|ADB,LTBJ,Izmir,TR,38.29,27.16,M|ESB,LTAC,Ankara,TR,40.13,32.99,B|GZP,LTFG,Gazipaşa,TR,36.30,32.30,L|SPU,LDSP,Split,HR,43.54,16.30,L|DBV,LDDU,Dubrovnik,HR,42.56,18.27,L|ZAD,LDZD,Zadar,HR,44.11,15.35,L|PUY,LDPL,Pula,HR,44.89,13.92,L|ZAG,LDZA,Zagreb,HR,45.74,16.07,M|TIV,LYTV,Tivat,ME,42.40,18.72,L|TIA,LATI,Tirana,AL,41.41,19.72,M|BOJ,LBBG,Burgas,BG,42.57,27.52,L|VAR,LBWN,Varna,BG,43.23,27.83,L|SOF,LBSF,Sofia,BG,42.70,23.41,M|OTP,LROP,Bucharest,RO,44.57,26.08,M|WAW,EPWA,Warsaw,PL,52.17,20.97,B|KRK,EPKK,Krakow,PL,50.08,19.78,M|GDN,EPGD,Gdansk,PL,54.38,18.47,M|PRG,LKPR,Prague,CZ,50.10,14.26,M|BUD,LHBP,Budapest,HU,47.44,19.26,M|LJU,LJLJ,Ljubljana,SI,46.22,14.46,M|BEG,LYBE,Belgrade,RS,44.82,20.31,M|RIX,EVRA,Riga,LV,56.92,23.97,M|VNO,EYVI,Vilnius,LT,54.63,25.29,M|TLL,EETN,Tallinn,EE,59.41,24.83,M|HRG,HEGN,Hurghada,EG,27.18,33.80,W|SSH,HESH,Sharm el-Sheikh,EG,27.98,34.39,W|RMF,HEMA,Marsa Alam,EG,25.56,34.58,W|CAI,HECA,Cairo,EG,30.12,31.41,M|RAK,GMMX,Marrakesh,MA,31.61,-8.04,W|AGA,GMAD,Agadir,MA,30.33,-9.41,W|CMN,GMMN,Casablanca,MA,33.37,-7.59,M|DJE,DTTJ,Djerba,TN,33.88,10.78,L|NBE,DTNH,Enfidha,TN,36.08,10.44,L|MIR,DTMB,Monastir,TN,35.76,10.75,L|DXB,OMDB,Dubai,AE,25.25,55.36,B|AUH,OMAA,Abu Dhabi,AE,24.43,54.65,B|DOH,OTHH,Doha,QA,25.27,51.61,B|TLV,LLBG,Tel Aviv,IL,32.01,34.89,M|JFK,KJFK,New York JFK,US,40.64,-73.78,B|EWR,KEWR,Newark,US,40.69,-74.17,B|BOS,KBOS,Boston,US,42.36,-71.01,B|IAD,KIAD,Washington Dulles,US,38.95,-77.46,B|ATL,KATL,Atlanta,US,33.64,-84.43,B|MIA,KMIA,Miami,US,25.79,-80.29,M|MCO,KMCO,Orlando,US,28.43,-81.31,L|ORD,KORD,Chicago,US,41.98,-87.90,B,-6|DFW,KDFW,Dallas,US,32.90,-97.04,B,-6|DEN,KDEN,Denver,US,39.86,-104.67,M,-7|LAX,KLAX,Los Angeles,US,33.94,-118.41,B,-8|SFO,KSFO,San Francisco,US,37.62,-122.38,B,-8|SEA,KSEA,Seattle,US,47.45,-122.31,B,-8|LAS,KLAS,Las Vegas,US,36.08,-115.15,L,-8|HNL,PHNL,Honolulu,US,21.32,-157.92,L,-10|YYZ,CYYZ,Toronto,CA,43.68,-79.63,B|YUL,CYUL,Montreal,CA,45.47,-73.74,B|YVR,CYVR,Vancouver,CA,49.19,-123.18,B,-8|CUN,MMUN,Cancún,MX,21.04,-86.87,W,-5|MEX,MMMX,Mexico City,MX,19.44,-99.07,B|PUJ,MDPC,Punta Cana,DO,18.57,-68.36,W|VRA,MUVR,Varadero,CU,23.03,-81.44,W|NRT,RJAA,Tokyo Narita,JP,35.77,140.39,B|HND,RJTT,Tokyo Haneda,JP,35.55,139.78,B|PEK,ZBAA,Beijing,CN,40.08,116.58,B|PVG,ZSPD,Shanghai,CN,31.14,121.81,B|HKG,VHHH,Hong Kong,HK,22.31,113.91,B|SIN,WSSS,Singapore,SG,1.36,103.99,B|BKK,VTBS,Bangkok,TH,13.69,100.75,M|HKT,VTSP,Phuket,TH,8.11,98.32,W|DEL,VIDP,Delhi,IN,28.57,77.10,B|BOM,VABB,Mumbai,IN,19.09,72.87,B|MLE,VRMM,Malé,MV,4.19,73.53,W|MRU,FIMP,Mauritius,MU,-20.43,57.68,W|JNB,FAOR,Johannesburg,ZA,-26.14,28.25,B|CPT,FACT,Cape Town,ZA,-33.97,18.60,W|NBO,HKJK,Nairobi,KE,-1.32,36.93,M|GRU,SBGR,São Paulo,BR,-23.43,-46.47,B|SYD,YSSY,Sydney,AU,-33.95,151.18,B`;
+  const AIRPORTS = AP_RAW.split("|").map(s => { const p = s.split(","); return {iata:p[0],icao:p[1],city:p[2],cc:p[3],lat:+p[4],lon:+p[5],tags:p[6],tz:p[7]!==undefined?+p[7]:null}; });
+  // type, typical seats, MZFW kg, typical DOW kg (OEW + crew + catering), widebody
+  const AIRCRAFT = [["A220-100",120,55800,36300],["A220-300",140,61000,38200],["A318",120,54500,40300],["A319",144,61000,41600],["A320",180,62500,43300],["A320neo",180,64300,45000],["A321",210,73800,49300],["A321neo",220,75600,50900],["A330-200",250,170000,122500,1],["A330-300",290,175000,126500,1],["A330-900",290,181000,137000,1],["A350-900",315,195700,144500,1],["A350-1000",360,223000,157500,1],["A380-800",500,373000,280000,1],["B737-700",140,55200,38500],["B737-800",189,62700,42300],["B737 MAX 8",189,65950,46000],["B737 MAX 9",193,67600,46900],["B757-200",200,84400,59000],["B767-300ER",260,133800,91500,1],["B777-200ER",310,195000,140000,1],["B777-300ER",370,237700,170000,1],["B787-8",240,161000,121500,1],["B787-9",290,181400,130500,1],["B787-10",330,192800,137300,1],["E190",100,40800,28400],["E195",120,42500,29600],["E195-E2",132,49050,35500],["CRJ900",90,32000,22300],["ATR 72-600",72,21000,13700],["Dash 8-400",78,25855,17500]].map(a => ({type:a[0],seats:a[1],mzfw:a[2],dow:a[3],wide:!!a[4]}));
+  // ICAO, name, carrier type
+  const AL_RAW = "CSW,Chair Airlines,leisure|EDW,Edelweiss,leisure|SWR,Swiss,fsc|DLH,Lufthansa,fsc|CLH,Lufthansa CityLine,fsc|DLA,Air Dolomiti,regional|OCN,Discover Airlines,leisure|AUA,Austrian,fsc|EWG,Eurowings,lcc|CFG,Condor,leisure|TUI,TUIfly,leisure|TOM,TUI Airways,leisure|SXS,SunExpress,leisure|MBU,Marabu,leisure|OAW,Helvetic Airways,regional|BAW,British Airways,fsc|AFR,Air France,fsc|KLM,KLM,fsc|BEL,Brussels Airlines,fsc|IBE,Iberia,fsc|VLG,Vueling,lcc|TAP,TAP Air Portugal,fsc|ITY,ITA Airways,fsc|AEE,Aegean,fsc|THY,Turkish Airlines,fsc|PGT,Pegasus,lcc|SAS,SAS,fsc|FIN,Finnair,fsc|LOT,LOT Polish,fsc|CTN,Croatia Airlines,fsc|BTI,airBaltic,fsc|RYR,Ryanair,lcc|EZY,easyJet,lcc|EJU,easyJet Europe,lcc|EZS,easyJet Switzerland,lcc|WZZ,Wizz Air,lcc|NOZ,Norwegian,lcc|VOE,Volotea,lcc|TRA,Transavia,lcc|TVF,Transavia France,lcc|EXS,Jet2,leisure|TVS,Smartwings,leisure|ENT,Enter Air,leisure|CAI,Corendon,leisure|AEA,Air Europa,fsc|IBB,Binter,regional|UAE,Emirates,fsc|QTR,Qatar Airways,fsc|ETD,Etihad,fsc|ELY,El Al,fsc|DAL,Delta,fsc|UAL,United,fsc|AAL,American,fsc|JBU,JetBlue,lcc|SWA,Southwest,lcc|ACA,Air Canada,fsc|SIA,Singapore Airlines,fsc|CPA,Cathay Pacific,fsc|ANA,All Nippon,fsc|JAL,Japan Airlines,fsc|QFA,Qantas,fsc";
+  const AIRLINES = AL_RAW.split("|").map(s => { const p = s.split(","); return {icao:p[0],name:p[1],type:p[2]}; });
+  const CT_LABEL = {lcc:"low-cost",leisure:"leisure/charter",fsc:"full-service",regional:"regional"};
+  const RT_LABEL = {business:"business",mixed:"mixed",leisure:"leisure (sun)",ski:"leisure (ski)"};
+
+  const findAirport = c => { c = (c||"").trim().toUpperCase(); return AIRPORTS.find(a => a.iata===c || a.icao===c) || null; };
+  const findAircraft = t => AIRCRAFT.find(a => a.type===t) || null;
+  function findAirline(txt){
+    txt = (txt||"").trim(); if(!txt) return null;
+    const m = txt.match(/\(([A-Z]{3})\)/i) || txt.match(/^([A-Z]{3})$/i);
+    if(m){ const a = AIRLINES.find(x => x.icao===m[1].toUpperCase()); if(a) return a; }
+    const l = txt.toLowerCase();
+    return AIRLINES.find(x => l.startsWith(x.name.toLowerCase())) || AIRLINES.find(x => x.name.toLowerCase().includes(l)) || null;
+  }
+  function parseSeats(s){
+    s = (s||"").toUpperCase().trim(); const out = [];
+    if(/^\d+$/.test(s)) out.push({cls:"Y",n:+s});
+    else for(const m of s.matchAll(/([FCJWY])\s*(\d+)/g)) out.push({cls:m[1],n:+m[2]});
+    return {classes:out,total:out.reduce((t,c)=>t+c.n,0)};
+  }
+  function distKm(a,b){
+    const R=6371,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r;
+    const h=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;
+    return 2*R*Math.asin(Math.sqrt(h));
+  }
+  function easter(y){ const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1; return Date.UTC(y,mo-1,da); }
+  const lastSun = (y,m) => { const d = new Date(Date.UTC(y,m+1,0)); return Date.UTC(y,m,d.getUTCDate()-d.getUTCDay(),1); };
+  const nthSun = (y,m,n) => { const d = new Date(Date.UTC(y,m,1)); return Date.UTC(y,m,1+((7-d.getUTCDay())%7)+7*(n-1),7); };
+  function utcOffset(ap, t){
+    if(!ap) return 0; const c = CTRY[ap.cc]; let off = ap.tz!==null ? ap.tz : c[3]; const y = new Date(t).getUTCFullYear();
+    if(c[4]==="EU" && t>=lastSun(y,2) && t<lastSun(y,9)) off += 1;
+    if(c[4]==="US" && ap.tz!==-10 && t>=nthSun(y,2,2) && t<nthSun(y,10,1)) off += 1;
+    return off;
+  }
+  function holidays(t){
+    const d = new Date(t), y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate(), DAY = 864e5;
+    const e = easter(y), md = m*100+day;
+    return {
+      xmas: md>=1118 || md<=6,
+      easter: t>=e-9*DAY && t<=e+8*DAY,
+      whitsun: Math.abs(t-(e+49*DAY)) <= 4*DAY,
+      summer: md>=625 && md<=831,
+      autumn: md>=1012 && md<=1102,
+      ski: md>=1201 || md<=415,
+    };
+  }
+  function seasonLabel(m, hol, rt){
+    if(hol.xmas) return "Christmas / New Year holidays";
+    if(hol.easter) return "Easter holidays";
+    if(hol.whitsun) return "Whitsun holidays";
+    if(hol.summer) return m===7 ? "peak summer, school holidays" : "summer, school holidays";
+    if(hol.autumn) return "autumn half-term";
+    if(rt==="ski" && hol.ski) return "ski season";
+    return ["midwinter","late winter","early spring","spring","late spring","early summer","summer","late summer","early autumn","autumn","late autumn","early winter"][m];
+  }
+  function classify(dep, arr, ct, m, hol){
+    const tags = (dep?dep.tags:"M")+(arr?arr.tags:"M");
+    let rt, sub = "";
+    if(/[L]/.test(tags)) { rt = "leisure"; sub = "sun"; }
+    else if(/W/.test(tags)) { rt = "leisure"; sub = "winter-sun"; }
+    else if(/S/.test(tags) && hol.ski && !(dep&&arr&&dep.tags==="B"&&arr.tags==="B")) rt = "ski";
+    else if((dep?dep.tags:"M").includes("B") && (arr?arr.tags:"M").includes("B")) rt = "business";
+    else rt = "mixed";
+    if(rt==="mixed" && ct==="leisure") { rt = "leisure"; sub = "sun"; }
+    if(rt==="business" && ct==="lcc") rt = "mixed";
+    if(rt==="leisure" && !sub) sub = "sun";
+    return {rt, sub};
+  }
+  function rng(str){ let h = 1779033703 ^ str.length; for(let i=0;i<str.length;i++){ h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h<<13 | h>>>19; } return () => { h = Math.imul(h ^ h>>>16, 2246822507); h = Math.imul(h ^ h>>>13, 3266489909); h ^= h>>>16; return (h>>>0)/4294967296; }; }
+  const SEASON = {
+    sun:[.60,.64,.72,.84,.90,.96,1.03,1.04,.97,.88,.66,.70],
+    "winter-sun":[.97,.97,.94,.90,.82,.80,.88,.90,.84,.92,.96,1.0],
+    ski:[1.0,1.03,.94,.74,.6,.68,.78,.78,.7,.66,.76,.99],
+    business:[.88,.95,.98,.96,.97,.93,.82,.78,.98,1.0,.98,.82],
+    mixed:[.82,.84,.90,.92,.95,.97,1.0,1.0,.96,.94,.87,.95],
+  };
+  const clamp = (x,a,b) => Math.max(a, Math.min(b, x));
+
+  function estimate(inp){
+    const errors = [], warnings = [], notes = [];
+    const dep = findAirport(inp.dep), arr = findAirport(inp.arr), ac = findAircraft(inp.aircraft), al = findAirline(inp.airline);
+    const seats = parseSeats(inp.seats || (ac ? "Y"+ac.seats : ""));
+    if(!inp.dep || !inp.arr) errors.push("Enter departure and arrival airports.");
+    if(!seats.total) errors.push("Enter a seat capacity such as Y150 or C12 Y138.");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(inp.date||"")) errors.push("Enter a departure date.");
+    if(errors.length) return {ok:false, errors};
+    const [Y,Mo,D] = inp.date.split("-").map(Number), [hh,mm] = (inp.time||"12:00").split(":").map(Number);
+    const t = Date.UTC(Y,Mo-1,D,hh||0,mm||0), off = utcOffset(dep,t), lt = new Date(t+off*36e5);
+    const month = lt.getUTCMonth(), wd = lt.getUTCDay(), lh = lt.getUTCHours()+lt.getUTCMinutes()/60;
+    const hol = holidays(t);
+    if(!dep) warnings.push(`${inp.dep.toUpperCase()} is not in the airport list: local time, distance and route type are approximate. Set route type by hand.`);
+    if(!arr) warnings.push(`${inp.arr.toUpperCase()} is not in the airport list: distance and route type are approximate. Set route type by hand.`);
+    const ct = inp.carrierType && inp.carrierType!=="auto" ? inp.carrierType : (al ? al.type : "fsc");
+    if(!al && (!inp.carrierType || inp.carrierType==="auto")) notes.push("Airline not recognised, treated as full-service. Set carrier type if wrong.");
+    let {rt, sub} = classify(dep, arr, ct, month, hol);
+    const dist = dep && arr ? distKm(dep,arr) : 1500;
+    if(rt==="business" && dist>=3000) rt = "mixed"; // long-haul hub pairs carry a broad mix
+    if(inp.routeType && inp.routeType!=="auto"){ rt = inp.routeType; sub = rt==="leisure" ? (sub||"sun") : ""; }
+    const key = rt==="leisure" ? sub : rt;
+    const wide = ac ? ac.wide : seats.total > 230;
+    const rand = rng(`${(inp.flight||"").toUpperCase()}|${inp.date}|${inp.dep}|${inp.arr}|${inp.seed||0}`);
+    const jit = (span) => inp.vary===false ? 0 : (rand()-0.5)*span;
+
+    // ---- load factor
+    const base = {lcc:.92, leisure:.90, fsc:.82, regional:.74}[ct] + (dist>=3000 ? .04 : 0);
+    let f = SEASON[key][month];
+    const isBiz = rt==="business", isLei = rt==="leisure" || rt==="ski";
+    const dowF = isBiz ? [.93,1.05,.97,.95,1.02,1.06,.72][wd] : isLei ? [1.03,.97,.96,.96,.98,1.03,1.05][wd] : [1.0,1.0,.97,.96,1.0,1.04,.95][wd];
+    let todF = 1;
+    if(isBiz) todF = lh>=6&&lh<9.5 ? 1.08 : lh>=16.5&&lh<20.5 ? 1.06 : lh>=22||lh<5.5 ? .72 : .9;
+    else if(!isLei) todF = lh>=22||lh<5.5 ? .85 : 1;
+    let holF = 1;
+    if(hol.xmas) holF = isBiz ? .8 : 1.06;
+    else if(hol.easter || hol.whitsun || hol.autumn) holF = isBiz ? .85 : 1.04;
+    else if(hol.summer && isBiz) holF = .95;
+    let lf = clamp(base*f*dowF*todF*holF*(1+jit(.06)), .3, .99);
+    let lfSrc = "model";
+    if(+inp.lf > 0){ lf = clamp(+inp.lf/100, .05, 1); lfSrc = "user"; }
+
+    // ---- passengers
+    const premF = isBiz ? .92 : isLei ? .68 : .82;
+    const byClass = seats.classes.map(c => { const l = c.cls==="Y" ? lf : clamp(lf*premF, .1, 1); return {cls:c.cls, seats:c.n, pax:Math.min(c.n, Math.round(c.n*l))}; });
+    const pax = byClass.reduce((s,c)=>s+c.pax,0);
+    const chShare = rt==="business" ? .01 : rt==="mixed" ? (hol.summer||hol.xmas||hol.easter ? .07 : .03) : (hol.summer||hol.easter||hol.xmas||hol.autumn||hol.whitsun ? .14 : .05);
+    const yPax = (byClass.find(c=>c.cls==="Y")||{pax:0}).pax;
+    const chd = Math.round(yPax*chShare), adt = pax-chd, inf = Math.round(pax*chShare*.2);
+
+    // ---- bags
+    let bpp = {business:.32, mixed:.62, leisure:.95, ski:1.08}[rt];
+    bpp *= {lcc:.62, leisure:1.0, fsc:1.0, regional:.85}[ct];
+    bpp *= dist<800 ? .82 : dist<3000 ? 1 : dist<6000 ? 1.4 : 1.5;
+    if(rt==="leisure" && (hol.summer || hol.xmas)) bpp *= 1.04;
+    bpp *= 1 - .3*chShare;
+    bpp = clamp(bpp*(1+jit(.12)), .1, 1.7);
+    const bags = Math.round(pax*bpp);
+    let bagKg = {business:11.5, mixed:13, leisure:15.2, ski:17.5}[rt];
+    if(dist>=3000) bagKg += 2; if(dist>=6000) bagKg += 2;
+    if(rt!=="ski" && (month<=1 || month>=10)) bagKg += .8;
+    if(ct==="lcc") bagKg += 1.2; // people pay per bag and fill it
+    bagKg = clamp(bagKg + jit(1), 9, 21);
+    let bagSrc = "model";
+    if(+inp.bagW > 0){ bagKg = +inp.bagW; bagSrc = "user"; }
+    const overShare = rt==="business" ? .02 : rt==="mixed" ? .04 : rt==="ski" ? .12 : .07;
+    const bagTotal = Math.round(bags*bagKg);
+
+    // ---- passenger weight
+    const rW = r => REGION_W[r] || 84;
+    let adtKg = dep||arr ? (rW(dep?CTRY[dep.cc][2]:CTRY[arr.cc][2]) + rW(arr?CTRY[arr.cc][2]:CTRY[dep.cc][2]))/2 : 84;
+    let pwSrc = "region";
+    if(+inp.paxW > 0){ adtKg = +inp.paxW; pwSrc = "user"; }
+    const paxKg = Math.round(adt*adtKg + chd*35 + inf*10);
+
+    // ---- limits
+    const dow = +inp.dow > 0 ? +inp.dow : ac ? ac.dow : null;
+    const mzfw = +inp.mzfw > 0 ? +inp.mzfw : ac ? ac.mzfw : null;
+    const maxPl = dow && mzfw ? mzfw - dow : null;
+    if(ac && seats.total > ac.seats*1.25) warnings.push(`Seat capacity ${seats.total} is high for a ${ac.type} (typical ${ac.seats}).`);
+
+    // ---- cargo / mail
+    let cargo = 0, cReason;
+    const room = maxPl ? maxPl - paxKg - bagTotal : (wide ? 18000 : 2000);
+    const fscCargo = () => {
+      if(wide) return clamp(room*(dist>=3000 ? .45 : .2), 0, 22000);
+      let c = isBiz ? 550 : rt==="mixed" ? 450 : 250;
+      if((dep&&dep.tags.includes("B")) || (arr&&arr.tags.includes("B"))) c += 300;
+      return clamp(c*(.7+(inp.vary===false ? .3 : rand()*.6)), 0, Math.min(1600, room*.6));
+    };
+    if(inp.belly==="no"){ cargo = 0; cReason = "belly cargo set to No"; }
+    else if(inp.belly==="yes"){ cargo = ct==="regional" ? clamp(150, 0, room) : fscCargo(); cReason = "belly cargo set to Yes: freight and mail"; }
+    else if(ct==="lcc"){ cargo = 0; cReason = "low-cost carriers rarely sell belly cargo"; }
+    else if(ct==="leisure"){ cargo = wide ? clamp(room*.15, 0, 8000) : 0; cReason = wide ? "some freight on long-haul leisure widebody" : "leisure carrier, narrowbody: no belly cargo"; }
+    else if(ct==="regional"){ cargo = clamp(120, 0, room); cReason = "mail only, small hold"; }
+    else { cargo = fscCargo(); cReason = wide ? "freight and mail in the belly" : "mail and small freight"; }
+    cargo = Math.max(0, Math.round(cargo/10)*10);
+
+    const payload = paxKg + bagTotal + cargo;
+    if(maxPl && payload > maxPl) warnings.push(`Payload exceeds max payload by ${Math.round(payload-maxPl).toLocaleString("en-US")} kg. Offload cargo or bags, or check DOW/MZFW.`);
+    if(bags > pax*1.5) warnings.push("Very high bag count, check hold volume.");
+
+    // ---- target group
+    const holEnd = dep && /[LWS]/.test(dep.tags) && !(arr && /[LWS]/.test(arr.tags)) ? dep : arr && /[LWS]/.test(arr.tags) ? arr : null;
+    const home = holEnd===dep ? arr : dep;
+    const homeNat = home ? CTRY[home.cc][1] : "European";
+    const holNat = holEnd ? CTRY[holEnd.cc][1] : "";
+    const returning = holEnd && holEnd===dep;
+    let who;
+    if(rt==="business") who = `Mostly business travellers on short trips, many with hand baggage only${wd===1||wd===5?", typical "+(wd===1?"Monday outbound":"Friday homebound")+" commuters":""}. A few leisure and VFR passengers fill the rest.`;
+    else if(rt==="ski") who = `${homeNat} and northern European skiers and snowboarders ${returning?"heading home":"on their way to the slopes"}: families and groups of friends, heavy bags and ski equipment.`;
+    else if(rt==="leisure"){
+      const fam = hol.summer||hol.easter||hol.autumn||hol.whitsun||hol.xmas ? "families with school-age children" : "couples, retirees and families with pre-school children (outside school holidays)";
+      const tod = lh<6 ? "Early-morning charter wave" : lh<11 ? "Morning departure" : lh<17 ? "Midday departure" : "Evening departure";
+      who = `${homeNat} holidaymakers ${returning?`returning home after a week or two in ${holEnd.city}`:`heading to ${holEnd?holEnd.city:"the sun"}`}: ${fam}. Some ${holNat ? holNat+" residents and " : ""}visiting-friends-and-relatives travellers, very few business passengers. ${tod}, ${sub==="winter-sun"?"winter sun":"sun and beach"} profile, ${returning?"souvenirs make bags heavier":"bags packed for the whole stay"}.`;
+    } else who = `A mix of city-break tourists, visiting friends and relatives and some business travellers${hol.summer?", more families during school holidays":""}. Moderate bag share.`;
+
+    notes.push(`Adult ${adtKg.toFixed(adtKg%1?1:0)} kg ${pwSrc==="user"?"(your value)":"(regional standard incl. hand baggage)"}, child 35 kg, infant 10 kg.`);
+    if(lfSrc==="model") notes.push(`Load factor from ${CT_LABEL[ct]} base ${Math.round(base*100)} %, season ×${f.toFixed(2)}, weekday ×${dowF.toFixed(2)}, time of day ×${todF.toFixed(2)}${holF!==1?`, holidays ×${holF.toFixed(2)}`:""}.`);
+    notes.push(`School holidays use a general European calendar; check local dates for your route.`);
+    if(!ac) notes.push("Unknown aircraft type: no payload limit check.");
+
+    return {
+      ok:true, errors:[], warnings, notes,
+      flight:(inp.flight||"").toUpperCase(), airline: al ? `${al.name} (${al.icao})` : (inp.airline||"—"),
+      route:{dep:dep?dep.iata:inp.dep.toUpperCase(), arr:arr?arr.iata:inp.arr.toUpperCase(), depCity:dep?dep.city:"", arrCity:arr?arr.city:"", distKm:Math.round(dist), distKnown:!!(dep&&arr), type:rt, label:RT_LABEL[rt]+(rt==="leisure"&&sub==="winter-sun"?", winter sun":"")},
+      time:{utc:t, localOffset:off, localHour:lh, weekday:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][wd], season:seasonLabel(month, hol, rt)},
+      carrierType:ct, carrierLabel:CT_LABEL[ct], aircraft:ac?ac.type:inp.aircraft, wide,
+      seats:seats.total, byClass, lf:pax/seats.total, lfSrc,
+      pax:{total:pax, adults:adt, children:chd, infants:inf},
+      bags:{count:bags, perPax:pax?bags/pax:0, avgKg:bagKg, totalKg:bagTotal, overShare, src:bagSrc},
+      paxWeight:{adultKg:adtKg, totalKg:paxKg, src:pwSrc},
+      cargo:{kg:cargo, reason:cReason},
+      payload:{kg:payload, max:maxPl, dow, mzfw, zfw: dow ? dow+payload : null},
+      summary: who,
+    };
+  }
+  return {estimate, AIRPORTS, AIRCRAFT, AIRLINES, findAirport, findAirline, parseSeats};
+})();
+</script>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const n = x => Math.round(x).toLocaleString("en-US");
+const EXAMPLE = {flight:"CS801", airline:"Chair Airlines (CSW)", dep:"HER", arr:"ZRH", date:"2026-06-05", time:"09:20", aircraft:"A319", seats:"Y150", carrierType:"auto", routeType:"auto", lf:"", belly:"auto", paxW:"", bagW:"", dow:"", mzfw:"", vary:true, seed:0};
+const FIELDS = ["flight","airline","dep","arr","date","time","aircraft","seats","carrierType","routeType","lf","belly","paxW","bagW","dow","mzfw"];
+let seed = 0, last = null;
+
+$("aircraft").innerHTML = FLE.AIRCRAFT.map(a => `<option value="${esc(a.type)}">${esc(a.type)} · ${a.seats} seats typ.</option>`).join("");
+$("apList").innerHTML = FLE.AIRPORTS.map(a => `<option value="${a.iata}">${esc(a.city)} (${a.icao})</option>`).join("");
+$("alList").innerHTML = FLE.AIRLINES.map(a => `<option value="${esc(a.name)} (${a.icao})"></option>`).join("");
+
+const read = () => { const o = {}; FIELDS.forEach(k => o[k] = $(k).value.trim()); o.vary = $("vary").checked; o.seed = seed; return o; };
+const write = o => { FIELDS.forEach(k => $(k).value = o[k] ?? ""); $("vary").checked = o.vary !== false; seed = o.seed || 0; };
+const store = { get(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch(e){ return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
+
+function hints(){
+  const ap = id => { const v = $(id).value.trim(), a = FLE.findAirport(v); $(id+"Hint").textContent = !v ? "" : a ? `${a.city}, ${a.icao}` : "Not in list: route type is guessed"; $(id+"Hint").className = "hint" + (v && !a ? " warn" : ""); };
+  ap("dep"); ap("arr");
+  const al = FLE.findAirline($("airline").value);
+  $("alHint").textContent = !$("airline").value.trim() ? "" : al ? `Known: ${({lcc:"low-cost",leisure:"leisure/charter",fsc:"full-service",regional:"regional"})[al.type]}` : "Not in list: set carrier type below";
+  $("alHint").className = "hint" + ($("airline").value.trim() && !al ? " warn" : "");
+  const s = FLE.parseSeats($("seats").value);
+  $("seatHint").textContent = s.total ? `${s.total} seats` + (s.classes.length > 1 ? " · " + s.classes.map(c => c.cls + c.n).join(" ") : "") : "Format: Y150, C12 Y138 or F8 C42 Y250";
+}
+
+function cabin(r){
+  const seats = r.seats, ab = r.wide ? 9 : seats <= 80 ? 4 : seats <= 130 && /E1|A220|CRJ|ATR|Dash/.test(r.aircraft) ? (/A220/.test(r.aircraft) ? 5 : 4) : 6;
+  const cells = [];
+  r.byClass.forEach(c => { const prem = c.cls !== "Y"; for(let i = 0; i < c.seats; i++) cells.push(prem ? (i < c.pax ? "pf" : "p") : (i < c.pax ? "f" : "")); });
+  const rows = Math.ceil(cells.length / ab);
+  const order = [];
+  for(let row = 0; row < rows; row++) for(let s = 0; s < ab; s++){ order.push(cells[row*ab+s] ?? null); if(r.wide ? (s === 2 || s === 5) : s === Math.floor(ab/2)-1) order.push("ai"); }
+  const lanes = ab + (r.wide ? 2 : 1);
+  return `<div class="cabin" style="grid-template-rows:repeat(${lanes},auto);grid-template-columns:repeat(${rows},minmax(0,1fr))">${order.map(c => c === null ? "<i class='ai'></i>" : `<i class="${c}"></i>`).join("")}</div>`;
+}
+
+function render(){
+  hints();
+  const inp = read(); store.set("fle-input", inp);
+  const r = FLE.estimate(inp); last = r;
+  if(!r.ok){ $("scr").innerHTML = `<div class="a">${r.errors.map(esc).join("<br>")}</div>`; return; }
+  const p = r.payload, lt = new Date(r.time.utc + r.time.localOffset*36e5);
+  const dstr = new Date(r.time.utc).toUTCString().split(" "), ds = `${dstr[1]}${dstr[2].toUpperCase()}${dstr[3].slice(2)}`;
+  const utc = new Date(r.time.utc).toISOString().slice(11,16).replace(":","");
+  const loc = lt.toISOString().slice(11,16);
+  const segs = [["Passengers", r.paxWeight.totalKg, "var(--g)"], ["Bags", r.bags.totalKg, "var(--c)"], ["Cargo/mail", r.cargo.kg, "var(--m)"]];
+  const scale = Math.max(p.max || p.kg, p.kg);
+  const bar = `<div class="bar" role="img" aria-label="Payload ${n(p.kg)} kg of ${p.max ? n(p.max) : "unknown"} kg">${segs.map(s => `<span style="width:${s[1]/scale*100}%;background:${s[2]}"></span>`).join("")}</div>`;
+  const pct = p.max ? Math.round(p.kg/p.max*100) : null;
+  const cls = r.byClass.map(c => `${c.cls} ${c.pax}/${c.seats}`).join(" · ");
+  const row = (k, v, x, vc="w") => `<div class="k">${k}</div><div class="v ${vc}">${v}</div><div class="x">${x}</div>`;
+  $("scr").innerHTML = `
+    <div class="head"><span class="w" style="font-weight:600">${esc(r.flight || "----")}</span> <span class="g">${esc(r.route.dep)}→${esc(r.route.arr)}</span> <span class="w">${ds} ${utc}Z</span> <span class="c">${esc(r.aircraft)}</span> <span class="dd">${esc(r.airline)}</span><br>
+    <span class="dd">${r.time.weekday} ${loc} local · ${r.route.distKnown ? n(r.route.distKm)+" km" : "distance ?"} · </span><span class="c">${esc(r.route.label)}</span><span class="dd"> · ${esc(r.time.season)} · ${esc(r.carrierLabel)}</span></div>
+    ${cabin(r)}
+    ${bar}
+    <div class="leg"><span><b style="background:var(--g)"></b>Pax ${n(r.paxWeight.totalKg)}</span><span><b style="background:var(--c)"></b>Bags ${n(r.bags.totalKg)}</span><span><b style="background:var(--m)"></b>Cargo ${n(r.cargo.kg)}</span><span><b style="background:#1f2830"></b>Free ${p.max ? n(Math.max(0, p.max-p.kg)) : "?"} kg</span></div>
+    <div class="rows">
+      ${row("PAX", r.pax.total, `ADT ${r.pax.adults} CHD ${r.pax.children} INF ${r.pax.infants} · LF <span class="${r.lfSrc==="user"?"a":"g"}">${Math.round(r.lf*100)}%</span>`, "g")}
+      ${r.byClass.length > 1 ? row("CABIN", "", cls) : ""}
+      ${row("BAGS", r.bags.count, `${r.bags.perPax.toFixed(2)} per pax`, "c")}
+      ${row("BAG WT", n(r.bags.totalKg)+" kg", `avg ${r.bags.avgKg.toFixed(1)} kg${r.bags.src==="user"?" (yours)":""} · ~${Math.round(r.bags.overShare*100)}% over 23 kg`, "c")}
+      ${row("PAX WT", n(r.paxWeight.totalKg)+" kg", `ADT ${r.paxWeight.adultKg.toFixed(r.paxWeight.adultKg%1?1:0)} · CHD 35 · INF 10 kg`)}
+      ${row("CARGO", n(r.cargo.kg)+" kg", esc(r.cargo.reason), "m")}
+      <div class="hr"></div>
+      ${row("PAYLOAD", n(p.kg)+" kg", p.max ? `<span class="${pct>100?"a":"g"}">${pct}%</span> of max ${n(p.max)} kg` : "no limit known", "w")}
+      ${p.zfw ? row("ZFW", n(p.zfw)+" kg", `MZFW ${n(p.mzfw)} kg · DOW ${n(p.dow)} kg ${p.zfw > p.mzfw ? '<span class="a">OVER</span>' : '<span class="g">OK</span>'}`) : ""}
+      ${row("SIM", "", `<span class="w">PAX ${r.pax.total} · BAGS ${n(r.bags.totalKg)} kg · FREIGHT ${n(r.cargo.kg)} kg</span>`)}
+    </div>
+    ${r.warnings.length ? `<div class="t a">Check</div><ul class="n">${r.warnings.map(w => `<li class="a">${esc(w)}</li>`).join("")}</ul>` : ""}
+    <div class="t">Who's on board</div><p class="para m">${esc(r.summary)}</p>
+    <div class="t">Assumptions</div><ul class="n">${r.notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+}
+
+function plain(r){
+  if(!r || !r.ok) return "";
+  const p = r.payload, L = (k, v, x) => `${k.padEnd(9)}${String(v).padStart(11)}  ${x}`;
+  return [
+    `${r.flight} ${r.route.dep}-${r.route.arr} ${new Date(r.time.utc).toISOString().slice(0,16).replace("T"," ")}Z ${r.aircraft} ${r.airline}`,
+    `${r.route.label} · ${r.time.season} · ${r.carrierLabel}${r.route.distKnown ? " · "+n(r.route.distKm)+" km" : ""}`,
+    "-".repeat(44),
+    L("PAX", r.pax.total, `ADT ${r.pax.adults} CHD ${r.pax.children} INF ${r.pax.infants} LF ${Math.round(r.lf*100)}%`),
+    L("BAGS", r.bags.count, `${r.bags.perPax.toFixed(2)}/pax`),
+    L("BAG WT", n(r.bags.totalKg)+" kg", `avg ${r.bags.avgKg.toFixed(1)} kg`),
+    L("PAX WT", n(r.paxWeight.totalKg)+" kg", `ADT ${r.paxWeight.adultKg} kg`),
+    L("CARGO", n(r.cargo.kg)+" kg", r.cargo.reason),
+    "-".repeat(44),
+    L("PAYLOAD", n(p.kg)+" kg", p.max ? `max ${n(p.max)} kg` : ""),
+    p.zfw ? L("ZFW", n(p.zfw)+" kg", `MZFW ${n(p.mzfw)} kg`) : "",
+    "", "WHO'S ON BOARD: " + r.summary,
+  ].filter(x => x !== null).join("\n");
+}
+
+function toast(msg){ $("toast").textContent = msg; clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").textContent = "", 2500); }
+async function copy(txt, what){ try { await navigator.clipboard.writeText(txt); toast(what + " copied"); } catch(e){ toast("Copy was blocked by the browser"); } }
+
+function recent(){
+  const list = store.get("fle-recent", []);
+  $("recentBox").hidden = !list.length;
+  $("recent").innerHTML = list.map((x, i) => `<li><button type="button" data-i="${i}">${esc((x.flight||"----").toUpperCase())} ${esc(x.dep.toUpperCase())}→${esc(x.arr.toUpperCase())} ${esc(x.date.slice(8)+"."+x.date.slice(5,7))}</button></li>`).join("");
+}
+$("recent").addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; write(store.get("fle-recent", [])[+b.dataset.i]); render(); });
+
+$("f").addEventListener("input", e => { if(e.target.id === "aircraft"){ const a = FLE.AIRCRAFT.find(x => x.type === e.target.value); if(a && (!$("seats").value || $("seats").dataset.auto === "1")){ $("seats").value = "Y" + a.seats; $("seats").dataset.auto = "1"; } } if(e.target.id === "seats") $("seats").dataset.auto = "0"; render(); });
+$("f").addEventListener("change", render);
+$("f").addEventListener("submit", e => { e.preventDefault(); render(); if(!last || !last.ok) return; const inp = read(); const list = store.get("fle-recent", []).filter(x => !(x.flight === inp.flight && x.date === inp.date && x.dep === inp.dep && x.arr === inp.arr)); list.unshift(inp); store.set("fle-recent", list.slice(0, 10)); recent(); toast("Saved to recent flights"); });
+$("example").addEventListener("click", () => { write(EXAMPLE); render(); });
+$("clear").addEventListener("click", () => { ["lf","paxW","bagW","dow","mzfw"].forEach(k => $(k).value = ""); ["carrierType","routeType","belly"].forEach(k => $(k).value = "auto"); render(); });
+$("reroll").addEventListener("click", () => { seed++; if(!$("vary").checked) $("vary").checked = true; render(); });
+$("cpTxt").addEventListener("click", () => copy(plain(last), "Printout"));
+$("cpJson").addEventListener("click", () => copy(JSON.stringify(last, null, 2), "JSON"));
+
+write(store.get("fle-input", EXAMPLE));
+recent();
+render();
+}
+</script>
+</body>
+</html>
