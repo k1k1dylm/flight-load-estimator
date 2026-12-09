@@ -170,13 +170,15 @@ input[type=range]{padding:0;border:0;background:none;min-height:32px;accent-colo
       </div>
     </fieldset>
   </details>
-  <div class="btns"><button type="button" class="pri" id="askForm" hidden>Calculate with Claude</button><button type="button" id="clear">Reset fields</button></div>
-  <fieldset style="margin-top:16px">
-    <legend>Manual load adjustment</legend>
+  <details>
+    <summary>Manual load adjustment (optional)</summary>
+    <fieldset style="margin-top:8px">
     <div class="sl"><div class="slh"><label for="lfR">Passenger load</label><output id="lfOut" for="lfR"></output><button type="button" class="auto" id="lfAuto">Auto</button></div><input id="lfR" type="range" min="5" max="100" step="1"></div>
     <div class="sl"><div class="slh"><label for="cgR">Cargo / mail</label><output id="cgOut" for="cgR"></output><button type="button" class="auto" id="cgAuto">Auto</button></div><input id="cgR" type="range" min="0" step="50"></div>
     <div class="hint">Move a slider to override the estimate on all flights. Auto hands it back to the model.</div>
-  </fieldset>
+    </fieldset>
+  </details>
+  <div class="btns"><button type="button" class="pri" id="askForm" hidden>Calculate with Claude</button><button type="button" id="clear">Reset fields</button></div>
   <p class="note">Opened in Claude, the app asks Claude for each flight's load, bags, weights, cargo and passenger mix, using your Claude plan. Claude's answers are saved in this browser, so the same flight is not asked twice. Elsewhere, or if Claude is unavailable, the browser calculates with built-in rules (season, weekday, local time, route and carrier type), marked as Browser calculation. Neither uses live booking data. Payload limits use typical published weights for the aircraft type. <span style="opacity:.7">Version 2026-12-09</span></p>
   <datalist id="apList"></datalist><datalist id="alList"></datalist>
 </form>
