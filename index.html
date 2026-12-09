@@ -9,14 +9,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#1240e0">
 <title>Flight Load Estimator</title>
-<meta name="claude:search" content="A flight planning helper for flight simulation that estimates passengers, checked bags, baggage weight, passenger weight, cargo and payload from route, date, UTC time, aircraft, airline and seat capacity. The result appears as a colour-coded cockpit-style printout with a cabin seat map and a payload bar. Also known as a load sheet calculator or payload estimator for MSFS, X-Plane and SimBrief planning.">
+<meta name="claude:search" content="A flight load planning tool that estimates passengers, checked bags, baggage weight, passenger weight, cargo and total payload from flight number, route, date, UTC time, aircraft type and seat capacity, with Claude working out the airline and the figures. Results appear as a plain, neutral load summary per flight, also for a full rotation. Also known as a load sheet calculator or payload estimator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE work tool for sim pilots, precise and quiet
+/* VOICE work tool for flight planning, precise and quiet
    IDEA an airline load sheet next to the ACARS/MCDU printout that answers it
-   PICTURE the live result: cabin seat map, payload bar and ECAM-coloured printout
-   COLOUR white sheet, ink, light grey result panel with white boxed fields, ECAM-style green, cyan, amber, magenta
+   PICTURE the live result: a plain load summary, passengers and total payload first
+   COLOUR white sheet, ink, light grey result panel with neutral white boxed fields, no signal colours
    TYPE IBM Plex Sans for the form, IBM Plex Mono for the printout
    LAYOUT laptop: form column left, printout right and sticky; phone: title, printout, form */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#0d1117,#e8ecf1);--mut:light-dark(#5b6470,#9aa4b1);--line:light-dark(#d9dee5,#2a313b);--field:light-dark(#ffffff,#151a21);--panel:light-dark(#f3f5f8,#141920);--blue:light-dark(#1240e0,#7b9bff);--scr:light-dark(#eceff3,#1a2028);--tile:light-dark(#ffffff,#222a33);--g:light-dark(#11803f,#3ee07a);--c:light-dark(#0a6f8c,#36d6f0);--a:light-dark(#a35a00,#ffb020);--m:light-dark(#a3268f,#f064e0);--seat:light-dark(#d2d8df,#323b46);--pseat:light-dark(#bcd9e3,#1d3a44)}
@@ -75,14 +75,10 @@ button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
 .val{font:600 22px/1.25 "IBM Plex Mono",ui-monospace,monospace}
 .val small{font-size:14px;font-weight:400;color:var(--mut)}
 .sub{font-size:13px;color:var(--mut);line-height:1.35}
-.cabin{display:grid;grid-auto-flow:column;gap:2px;margin:6px 0 2px;overflow:hidden}
-.cabin i{display:block;width:100%;aspect-ratio:1;border-radius:2px;background:var(--seat)}
-.cabin i.f{background:var(--g)}.cabin i.p{background:var(--pseat)}.cabin i.pf{background:var(--c)}.cabin i.ai{height:3px;aspect-ratio:auto;background:transparent}
 .bar{display:flex;height:14px;border-radius:3px;overflow:hidden;background:var(--seat);margin:6px 0 4px}
 .bar span{display:block;height:100%}
 .leg{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--mut);font-size:13px}
 .leg b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-.sim{font:600 15px "IBM Plex Mono",ui-monospace,monospace}
 .g{color:var(--g)}.c{color:var(--c)}.a{color:var(--a)}.m{color:var(--m)}.dd{color:var(--mut)}
 ul.n{margin:4px 0 0;padding-left:2ch;color:var(--mut);font-size:13px}
 ul.n li{margin:1px 0}
@@ -105,7 +101,13 @@ input[aria-invalid=true]{border-color:#c0392b}
 .slh output{font:600 15px "IBM Plex Mono",ui-monospace,monospace;margin-left:auto}
 .slh .auto{min-height:32px;font-size:13px;padding:0 10px}
 .src{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:5px;font:600 11px "IBM Plex Sans",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;vertical-align:3px;border:1px solid var(--line);color:var(--mut)}
-.src.claude{border-color:var(--blue);color:var(--blue)}
+.src.claude{border-color:var(--ink);color:var(--ink)}
+.top2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.top2 .val{font-size:clamp(22px,5.5vw,30px);white-space:nowrap}
+.brk .val{font-size:19px;white-space:nowrap}
+.brk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:520px){.brk{grid-template-columns:minmax(0,1fr)}}
+.hd .rt2{font:600 20px "IBM Plex Mono",ui-monospace,monospace;margin-left:6px}
 .aibox{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
 .aibox .t{flex:1 1 220px;font-size:14px}
 .aibox .t b{font-weight:600}
@@ -114,7 +116,7 @@ input[type=range]{padding:0;border:0;background:none;min-height:32px;accent-colo
 </style>
 </head>
 <body>
-<header class="top"><h1>Flight Load Estimator</h1><p>Passengers, bags, cargo and payload for your next sim flight</p></header>
+<header class="top"><h1>Flight Load Estimator</h1><p>Passengers, bags, cargo and payload per flight</p></header>
 <nav class="tabs" role="tablist" aria-label="Pages"><button type="button" role="tab" id="tabIn" aria-controls="f" aria-selected="true">Input</button><button type="button" role="tab" id="tabOut" aria-controls="outPage" aria-selected="false">Results</button></nav>
 <main id="pages">
 <section class="out" id="outPage" aria-live="polite">
@@ -126,13 +128,13 @@ input[type=range]{padding:0;border:0;background:none;min-height:32px;accent-colo
     <legend>Flight</legend>
     <div class="grid">
       <div><label for="flight">Flight number</label><input id="flight" placeholder="CS801"></div>
-      <div><label for="airline">Airline <small>name or ICAO</small></label><input id="airline" list="alList" placeholder="Chair Airlines (CSW)"><div class="hint" id="alHint"></div></div>
+      <div><label for="airline">Airline <small>optional, Claude reads it from the flight number</small></label><input id="airline" list="alList" placeholder="from flight number"><div class="hint" id="alHint"></div></div>
       <div><label for="dep">Departure <small>IATA/ICAO</small></label><input id="dep" list="apList" placeholder="HER"><div class="hint" id="depHint"></div></div>
       <div><label for="arr">Arrival <small>IATA/ICAO</small></label><input id="arr" list="apList" placeholder="ZRH"><div class="hint" id="arrHint"></div></div>
       <div><label for="date">Departure date</label><input id="date" type="date"></div>
       <div><label for="time">Departure time <small>UTC</small></label><input id="time" type="time"></div>
-      <div><label for="aircraft">Aircraft type</label><select id="aircraft"></select></div>
-      <div><label for="seats">Seat capacity <small>per class</small></label><input id="seats" placeholder="Y150 or C12 Y138"><div class="hint" id="seatHint"></div></div>
+      <div><label for="aircraft">Aircraft type <small>(e.g. B738)</small></label><input id="aircraft" placeholder="B738"><div class="hint" id="acHint"></div></div>
+      <div><label for="seats">Seat capacity</label><input id="seats" placeholder="189 or C12 Y138"><div class="hint" id="seatHint"></div></div>
     </div>
   </fieldset>
   <details open>
@@ -168,14 +170,14 @@ input[type=range]{padding:0;border:0;background:none;min-height:32px;accent-colo
       </div>
     </fieldset>
   </details>
-  <div class="btns"><button type="button" class="pri" id="askForm" hidden>Calculate with Claude</button><button type="button" id="clear">Reset optional fields and sliders</button><button type="button" id="install" hidden>Install as app</button></div>
+  <div class="btns"><button type="button" class="pri" id="askForm" hidden>Calculate with Claude</button><button type="button" id="clear">Reset fields</button></div>
   <fieldset style="margin-top:16px">
     <legend>Manual load adjustment</legend>
     <div class="sl"><div class="slh"><label for="lfR">Passenger load</label><output id="lfOut" for="lfR"></output><button type="button" class="auto" id="lfAuto">Auto</button></div><input id="lfR" type="range" min="5" max="100" step="1"></div>
     <div class="sl"><div class="slh"><label for="cgR">Cargo / mail</label><output id="cgOut" for="cgR"></output><button type="button" class="auto" id="cgAuto">Auto</button></div><input id="cgR" type="range" min="0" step="50"></div>
     <div class="hint">Move a slider to override the estimate on all flights. Auto hands it back to the model.</div>
   </fieldset>
-  <p class="note">Opened in Claude, the app asks Claude for each flight's load, bags, weights, cargo and passenger mix, using your Claude plan. Claude's answers are saved in this browser, so the same flight is not asked twice. Elsewhere, or if Claude is unavailable, built-in rules of thumb (season, weekday, local time, route and carrier type) are used and marked as such. Neither uses live booking data. Payload limits use typical published weights for the aircraft type. <span style="opacity:.7">Version 2026-12-07d</span></p>
+  <p class="note">Opened in Claude, the app asks Claude for each flight's load, bags, weights, cargo and passenger mix, using your Claude plan. Claude's answers are saved in this browser, so the same flight is not asked twice. Elsewhere, or if Claude is unavailable, built-in rules of thumb (season, weekday, local time, route and carrier type) are used and marked as such. Neither uses live booking data. Payload limits use typical published weights for the aircraft type. <span style="opacity:.7">Version 2026-12-09</span></p>
   <datalist id="apList"></datalist><datalist id="alList"></datalist>
 </form>
 </main>
@@ -199,7 +201,11 @@ const FLE = (() => {
   const RT_LABEL = {business:"business",mixed:"mixed",leisure:"leisure (sun)",ski:"leisure (ski)"};
 
   const findAirport = c => { c = (c||"").trim().toUpperCase(); return AIRPORTS.find(a => a.iata===c || a.icao===c) || null; };
-  const findAircraft = t => AIRCRAFT.find(a => a.type===t) || null;
+  const AC_ALIAS = {BCS1:"A220-100",BCS3:"A220-300",A20N:"A320neo",A21N:"A321neo",A332:"A330-200",A333:"A330-300",A339:"A330-900",A359:"A350-900",A35K:"A350-1000",A388:"A380-800",A380:"A380-800",B73G:"B737-700",B737:"B737-700",B738:"B737-800",B38M:"B737 MAX 8",B39M:"B737 MAX 9",B752:"B757-200",B763:"B767-300ER",B772:"B777-200ER",B77W:"B777-300ER",B788:"B787-8",B789:"B787-9",B78X:"B787-10",E295:"E195-E2",CRJ9:"CRJ900",AT76:"ATR 72-600",DH8D:"Dash 8-400",Q400:"Dash 8-400"};
+  const acNorm = t => String(t||"").toUpperCase().replace(/BOEING|AIRBUS|EMBRAER|BOMBARDIER|[\s\-]/g,"");
+  const findAircraft = t => { const n = acNorm(t); if(!n) return null; const al = AC_ALIAS[n]; return AIRCRAFT.find(a => a.type===al || acNorm(a.type)===n || acNorm(a.type)==="B"+n) || null; };
+  const AL_IATA = {GM:"CSW",WK:"EDW",LX:"SWR",LH:"DLH",CL:"CLH",EN:"DLA","4Y":"OCN",OS:"AUA",EW:"EWG",DE:"CFG",X3:"TUI",BY:"TOM",XQ:"SXS",DI:"MBU","2L":"OAW",BA:"BAW",AF:"AFR",KL:"KLM",SN:"BEL",IB:"IBE",VY:"VLG",TP:"TAP",AZ:"ITY",A3:"AEE",TK:"THY",PC:"PGT",SK:"SAS",AY:"FIN",LO:"LOT",OU:"CTN",BT:"BTI",FR:"RYR",U2:"EZY",EC:"EJU",DS:"EZS",W6:"WZZ",DY:"NOZ",V7:"VOE",HV:"TRA",TO:"TVF",LS:"EXS",QS:"TVS",E4:"ENT",XC:"CAI",UX:"AEA",NT:"IBB",EK:"UAE",QR:"QTR",EY:"ETD",LY:"ELY",DL:"DAL",UA:"UAL",AA:"AAL",B6:"JBU",WN:"SWA",AC:"ACA",SQ:"SIA",CX:"CPA",NH:"ANA",JL:"JAL",QF:"QFA"};
+  const airlineFromFlight = f => { f = String(f||"").toUpperCase().replace(/\s/g,""); let m = f.match(/^([A-Z]{3})\d/); if(m){ const a = AIRLINES.find(x => x.icao===m[1]); if(a) return a; } m = f.match(/^([A-Z0-9]{2})\d/); return m && AL_IATA[m[1]] ? AIRLINES.find(x => x.icao===AL_IATA[m[1]]) || null : null; };
   function findAirline(txt){
     txt = (txt||"").trim(); if(!txt) return null;
     const m = txt.match(/\(([A-Z]{3})\)/i) || txt.match(/^([A-Z]{3})$/i);
@@ -209,8 +215,8 @@ const FLE = (() => {
   }
   function parseSeats(s){
     s = (s||"").toUpperCase().trim(); const out = [];
-    if(/^\d+$/.test(s)) out.push({cls:"Y",n:+s});
-    else for(const m of s.matchAll(/([FCJWY])\s*(\d+)/g)) out.push({cls:m[1],n:+m[2]});
+    for(const m of s.matchAll(/\b([FCJWY])\s*(\d+)/g)) out.push({cls:m[1],n:+m[2]});
+    if(!out.length){ const m = s.match(/\d+/); if(m && +m[0] > 0) out.push({cls:"Y",n:+m[0]}); }
     return {classes:out,total:out.reduce((t,c)=>t+c.n,0)};
   }
   function distKm(a,b){
@@ -273,10 +279,10 @@ const FLE = (() => {
 
   function estimate(inp){
     const errors = [], warnings = [], notes = [];
-    const dep = findAirport(inp.dep), arr = findAirport(inp.arr), ac = findAircraft(inp.aircraft), al = findAirline(inp.airline);
+    const dep = findAirport(inp.dep), arr = findAirport(inp.arr), ac = findAircraft(inp.aircraft), al = findAirline(inp.airline) || airlineFromFlight(inp.flight);
     const seats = parseSeats(inp.seats || (ac ? "Y"+ac.seats : ""));
     if(!inp.dep || !inp.arr) errors.push("Enter departure and arrival airports.");
-    if(!seats.total) errors.push("Enter a seat capacity such as Y150 or C12 Y138.");
+    if(!seats.total) errors.push("Enter a seat capacity such as 180 or C12 Y138.");
     if(!/^\d{4}-\d{2}-\d{2}$/.test(inp.date||"")) errors.push("Enter a departure date.");
     if(errors.length) return {ok:false, errors};
     const [Y,Mo,D] = inp.date.split("-").map(Number), [hh,mm] = (inp.time||"12:00").split(":").map(Number);
@@ -291,7 +297,7 @@ const FLE = (() => {
     const frac = v => { v = num(v); return v===null ? null : v>1.5 ? v/100 : v; };
     let ct = inp.carrierType && inp.carrierType!=="auto" ? inp.carrierType : (al ? al.type : "fsc");
     if(ai && (!inp.carrierType || inp.carrierType==="auto") && CT_LABEL[ai.carrierType]) ct = ai.carrierType;
-    if(!ai && !al && (!inp.carrierType || inp.carrierType==="auto")) notes.push("Airline not recognised, treated as full-service. Set carrier type if wrong.");
+    if(!ai && !al && (!inp.carrierType || inp.carrierType==="auto")) notes.push("Airline not recognised from the flight number, treated as full-service. Set carrier type if wrong.");
     let {rt, sub} = classify(dep, arr, ct, month, hol);
     const dist = dep && arr ? distKm(dep,arr) : 1500;
     if(rt==="business" && dist>=3000) rt = "mixed"; // long-haul hub pairs carry a broad mix
@@ -409,7 +415,7 @@ const FLE = (() => {
 
     return {
       ok:true, errors:[], warnings, notes,
-      flight:(inp.flight||"").toUpperCase(), airline: al ? `${al.name} (${al.icao})` : (inp.airline||"—"),
+      flight:(inp.flight||"").toUpperCase(), airline: ai && typeof ai.airline==="string" && ai.airline.trim() && !(inp.airline||"").trim() ? ai.airline.trim().slice(0, 60) : al ? `${al.name} (${al.icao})` : (inp.airline||"airline unknown"),
       route:{dep:dep?dep.iata:inp.dep.toUpperCase(), arr:arr?arr.iata:inp.arr.toUpperCase(), depCity:dep?dep.city:"", arrCity:arr?arr.city:"", distKm:Math.round(dist), distKnown:!!(dep&&arr), type:rt, label:RT_LABEL[rt]+(rt==="leisure"&&sub==="winter-sun"?", winter sun":"")},
       time:{utc:t, localOffset:off, localHour:lh, weekday:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][wd], season: ai && typeof ai.season==="string" && ai.season.trim() ? ai.season.trim().slice(0, 60) : seasonLabel(month, hol, rt)},
       carrierType:ct, carrierLabel:CT_LABEL[ct], aircraft:ac?ac.type:inp.aircraft, wide,
@@ -449,7 +455,7 @@ const FLE = (() => {
     });
     return results;
   }
-  return {estimate, rotation, AIRPORTS, AIRCRAFT, AIRLINES, findAirport, findAirline, parseSeats};
+  return {estimate, rotation, AIRPORTS, AIRCRAFT, AIRLINES, findAirport, findAirline, findAircraft, airlineFromFlight, parseSeats};
 })();
 </script>
 
@@ -458,11 +464,10 @@ const FLE = (() => {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const n = x => Math.round(x).toLocaleString("en-US");
-const EXAMPLE = {flight:"CS801", airline:"Chair Airlines (CSW)", dep:"HER", arr:"ZRH", date:"2026-06-05", time:"09:20", aircraft:"A319", seats:"Y150", carrierType:"auto", routeType:"auto", belly:"auto", paxW:"", bagW:"", vary:true, ret:false, retFlight:"", retTime:"", legs:[], lf:"", cargoKg:""};
+const EXAMPLE = {flight:"GM801", airline:"", dep:"HER", arr:"ZRH", date:"2026-06-05", time:"09:20", aircraft:"A319", seats:"Y150", carrierType:"auto", routeType:"auto", belly:"auto", paxW:"", bagW:"", vary:true, ret:false, retFlight:"", retTime:"", legs:[], lf:"", cargoKg:""};
 const FIELDS = ["flight","airline","dep","arr","date","time","aircraft","seats","carrierType","routeType","belly","paxW","bagW","retFlight","retTime"];
 let legs = [], manual = {lf:"", cargoKg:""};
 
-$("aircraft").innerHTML = FLE.AIRCRAFT.map(a => `<option value="${esc(a.type)}">${esc(a.type)} · ${a.seats} seats typ.</option>`).join("");
 $("apList").innerHTML = FLE.AIRPORTS.map(a => `<option value="${a.iata}">${esc(a.city)} (${a.icao})</option>`).join("");
 $("alList").innerHTML = FLE.AIRLINES.map(a => `<option value="${esc(a.name)} (${a.icao})"></option>`).join("");
 
@@ -485,10 +490,14 @@ function hints(){
   const ap = id => { const [t, w] = apTxt($(id).value.trim()); $(id+"Hint").textContent = t; $(id+"Hint").className = "hint" + (w ? " warn" : ""); };
   ap("dep"); ap("arr");
   const al = FLE.findAirline($("airline").value);
-  $("alHint").textContent = !$("airline").value.trim() ? "" : al ? `Known: ${({lcc:"low-cost",leisure:"leisure/charter",fsc:"full-service",regional:"regional"})[al.type]}` : "Not in list: set carrier type below";
+  const fa = FLE.airlineFromFlight($("flight").value);
+  $("alHint").textContent = !$("airline").value.trim() ? (fa ? `From flight number: ${fa.name} (${fa.icao})` : "") : al ? `Known: ${({lcc:"low-cost",leisure:"leisure/charter",fsc:"full-service",regional:"regional"})[al.type]}` : "Not in list: set carrier type below";
   $("alHint").className = "hint" + ($("airline").value.trim() && !al ? " warn" : "");
+  const ac = FLE.findAircraft($("aircraft").value);
+  $("acHint").textContent = !$("aircraft").value.trim() ? "" : ac ? `${ac.type} · typically ${ac.seats} seats` : "Not in list: no payload limit check";
+  $("acHint").className = "hint" + ($("aircraft").value.trim() && !ac ? " warn" : "");
   const s = FLE.parseSeats($("seats").value);
-  $("seatHint").textContent = s.total ? `${s.total} seats` + (s.classes.length > 1 ? " · " + s.classes.map(c => c.cls + c.n).join(" ") : "") : "Format: Y150, C12 Y138 or F8 C42 Y250";
+  $("seatHint").textContent = s.total ? `${s.total} seats` + (s.classes.length > 1 ? " · " + s.classes.map(c => c.cls + c.n).join(" ") : "") : (ac ? `Blank: typical ${ac.seats} seats are used` : "For example 189, or C12 Y138 with classes");
   // further flights
   const ret = $("ret").checked, up = v => (v||"").trim().toUpperCase() || "?";
   $("retBox").hidden = !ret; $("nextBox").hidden = ret;
@@ -502,46 +511,29 @@ function hints(){
   });
 }
 
-function cabin(r){
-  const seats = r.seats, ab = r.wide ? 9 : seats <= 80 ? 4 : seats <= 130 && /E1|A220|CRJ|ATR|Dash/.test(r.aircraft) ? (/A220/.test(r.aircraft) ? 5 : 4) : 6;
-  const cells = [];
-  r.byClass.forEach(c => { const prem = c.cls !== "Y"; for(let i = 0; i < c.seats; i++) cells.push(prem ? (i < c.pax ? "pf" : "p") : (i < c.pax ? "f" : "")); });
-  const rows = Math.ceil(cells.length / ab);
-  const order = [];
-  for(let row = 0; row < rows; row++) for(let s = 0; s < ab; s++){ order.push(cells[row*ab+s] ?? null); if(r.wide ? (s === 2 || s === 5) : s === Math.floor(ab/2)-1) order.push("ai"); }
-  const lanes = ab + (r.wide ? 2 : 1);
-  return `<div class="cabin" role="img" aria-label="Seat map: ${r.pax.total} of ${r.seats} seats taken" style="grid-template-rows:repeat(${lanes},auto);grid-template-columns:repeat(${rows},minmax(0,1fr))">${order.map(c => c === null ? "<i class='ai'></i>" : `<i class="${c}"></i>`).join("")}</div>`;
-}
-
 const when = r => { const d = new Date(r.time.utc), p = d.toUTCString().split(" "); return `${p[1]}${p[2].toUpperCase()}${p[3].slice(2)} ${d.toISOString().slice(11,16).replace(":","")}Z`; };
 const legLabel = (i, total, r) => total > 1 ? `<div class="legno">Flight ${i+1} of ${total}${r.kind === "return" ? " · return" : ""}</div>` : "";
 
 function card(r, i, total){
-  if(!r.ok) return `<div class="card">${legLabel(i, total, r)}<div class="box hd"><span class="fl">${esc(r.flight || "----")}</span>${r.route ? `<span class="rt">${esc(r.route.dep || "?")}→${esc(r.route.arr || "?")}</span>` : ""}<div class="a" style="margin-top:4px">${r.errors.map(esc).join("<br>")}</div></div></div>`;
+  if(!r.ok) return `<div class="card">${legLabel(i, total, r)}<div class="box hd"><span class="fl">${esc(r.flight || "----")}</span>${r.route ? `<span class="rt2">${esc(r.route.dep || "?")}→${esc(r.route.arr || "?")}</span>` : ""}<div class="sub" style="margin-top:4px">${r.errors.map(esc).join("<br>")}</div></div></div>`;
   const p = r.payload, lt = new Date(r.time.utc + r.time.localOffset*36e5).toISOString().slice(11,16);
-  const segs = [["Passengers", r.paxWeight.totalKg, "var(--g)"], ["Bags", r.bags.totalKg, "var(--c)"], ["Cargo/mail", r.cargo.kg, "var(--m)"]];
-  const scale = Math.max(p.max || p.kg, p.kg);
   const pct = p.max ? Math.round(p.kg/p.max*100) : null;
-  const tile = (lab, val, sub, col, wide) => `<div class="box tile${wide ? " wide" : ""}" style="border-left-color:${col || "var(--line)"}"><div class="lab">${lab}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+  const tile = (lab, val, sub) => `<div class="box"><div class="lab">${lab}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
   const cls = r.byClass.length > 1 ? `<br>${r.byClass.map(c => `${c.cls} ${c.pax}/${c.seats}`).join(" · ")}` : "";
   return `<div class="card">${legLabel(i, total, r)}
-    <div class="box hd"><span class="fl">${esc(r.flight || "----")}</span><span class="rt">${esc(r.route.dep)}→${esc(r.route.arr)}</span><span class="src ${r.src}">${r.src === "claude" ? "Claude" : "Rules of thumb"}</span>
-      <div class="meta"><b style="color:var(--ink)">${when(r)}</b> · ${r.time.weekday} ${lt} local · ${esc(r.aircraft)} · ${esc(r.airline)}</div>
-      <div class="meta">${r.route.distKnown ? n(r.route.distKm)+" km" : "distance ?"} · <span class="c">${esc(r.route.label)}</span> · ${esc(r.time.season)} · ${esc(r.carrierLabel)}</div>
-      ${cabin(r)}</div>
-    <div class="tiles">
-      ${tile("Passengers", r.pax.total, `ADT ${r.pax.adults} · CHD ${r.pax.children} · INF ${r.pax.infants}<br>Load factor <b class="${r.lfSrc === "user" ? "a" : "g"}">${Math.round(r.lf*100)} %</b>${r.lfSrc === "user" ? " (manual)" : ""}${cls}`, "var(--g)")}
-      ${tile("Checked bags", r.bags.count, `${r.bags.perPax.toFixed(2)} per passenger`, "var(--c)")}
-      ${tile("Bag weight", `${n(r.bags.totalKg)} <small>kg</small>`, `avg ${r.bags.avgKg.toFixed(1)} kg${r.bags.src === "user" ? " (yours)" : ""} · ~${Math.round(r.bags.overShare*100)} % over 23 kg`, "var(--c)")}
-      ${tile("Pax weight", `${n(r.paxWeight.totalKg)} <small>kg</small>`, `ADT ${r.paxWeight.adultKg.toFixed(r.paxWeight.adultKg%1 ? 1 : 0)} · CHD 35 · INF 10 kg`, "var(--g)")}
-      ${tile("Cargo / mail", `${n(r.cargo.kg)} <small>kg</small>`, `<span class="${r.cargo.src === "user" ? "a" : ""}">${esc(r.cargo.reason)}</span>`, "var(--m)")}
-      ${p.zfw ? tile("Zero fuel weight", `${n(p.zfw)} <small>kg</small>`, `MZFW ${n(p.mzfw)} · DOW ${n(p.dow)} · ${p.zfw > p.mzfw ? '<b class="a">OVER</b>' : '<b class="g">OK</b>'}`, "var(--blue)") : ""}
-      ${tile("Payload", `${n(p.kg)} <small>kg</small>`, `${p.max ? `<b class="${pct > 100 ? "a" : "g"}">${pct} %</b> of max ${n(p.max)} kg` : "no limit known"}
-        <div class="bar" role="img" aria-label="Payload ${n(p.kg)} kg of ${p.max ? n(p.max) : "unknown"} kg">${segs.map(s => `<span style="width:${s[1]/scale*100}%;background:${s[2]}"></span>`).join("")}</div>
-        <div class="leg"><span><b style="background:var(--g)"></b>Pax ${n(r.paxWeight.totalKg)}</span><span><b style="background:var(--c)"></b>Bags ${n(r.bags.totalKg)}</span><span><b style="background:var(--m)"></b>Cargo ${n(r.cargo.kg)}</span><span><b style="background:var(--seat)"></b>Free ${p.max ? n(Math.max(0, p.max-p.kg)) : "?"} kg</span></div>`, "var(--ink)", true)}
-      ${tile("For your sim", `<span class="sim">PAX ${r.pax.total} · BAGS ${n(r.bags.totalKg)} kg · FREIGHT ${n(r.cargo.kg)} kg</span>`, "", "var(--blue)", true)}
+    <div class="box hd"><span class="fl">${esc(r.flight || "----")}</span><span class="rt2">${esc(r.route.dep)}→${esc(r.route.arr)}</span><span class="src ${r.src}">${r.src === "claude" ? "Claude" : "Rules of thumb"}</span>
+      <div class="meta"><b style="color:var(--ink)">${when(r)}</b> · ${r.time.weekday} ${lt} local · ${esc(r.aircraft || "aircraft ?")} · ${esc(r.airline)}</div>
+      <div class="meta">${r.route.distKnown ? n(r.route.distKm)+" km" : "distance ?"} · ${esc(r.route.label)} · ${esc(r.time.season)} · ${esc(r.carrierLabel)}</div></div>
+    <div class="top2">
+      ${tile("Passengers", r.pax.total, `ADT ${r.pax.adults} · CHD ${r.pax.children} · INF ${r.pax.infants}<br>Load factor ${Math.round(r.lf*100)} %${r.lfSrc === "user" ? " (manual)" : ""} of ${r.seats} seats${cls}`)}
+      ${tile("Total payload", `${n(p.kg)} <small>kg</small>`, p.max ? `${pct} % of max ${n(p.max)} kg · ${n(Math.max(0, p.max-p.kg))} kg free` : "max payload unknown for this aircraft")}
     </div>
-    ${r.warnings.length ? `<div class="box" style="border-color:var(--a)"><div class="lab a">Check</div><ul class="n">${r.warnings.map(w => `<li class="a">${esc(w)}</li>`).join("")}</ul></div>` : ""}
+    <div class="brk">
+      ${tile("Pax load", `${n(r.paxWeight.totalKg)} <small>kg</small>`, `ADT ${r.paxWeight.adultKg.toFixed(r.paxWeight.adultKg%1 ? 1 : 0)} · CHD 35 · INF 10 kg`)}
+      ${tile("Bag load", `${n(r.bags.totalKg)} <small>kg</small>`, `<b style="color:var(--ink)">${r.bags.count} bags</b> · ${r.bags.perPax.toFixed(2)} per pax<br>avg ${r.bags.avgKg.toFixed(1)} kg${r.bags.src === "user" ? " (yours)" : ""} · ~${Math.round(r.bags.overShare*100)} % over 23 kg`)}
+      ${tile("Cargo load", `${n(r.cargo.kg)} <small>kg</small>`, esc(r.cargo.reason))}
+    </div>
+    ${r.warnings.length ? `<div class="box"><div class="lab">Check</div><ul class="n">${r.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
     <div class="box"><div class="lab">Who's on board</div><p class="para">${esc(r.summary)}</p></div>
     <div class="box"><details><summary>Assumptions</summary><ul class="n">${r.notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details></div>
   </div>`;
@@ -550,8 +542,8 @@ function card(r, i, total){
 function overview(rs){
   if(rs.length < 2) return "";
   return `<div class="box"><div class="lab" style="margin-bottom:4px">Rotation</div><div class="ov">${rs.map(r => r.ok
-    ? `<span><b>${esc(r.flight || "----")}</b></span><span class="g">${esc(r.route.dep)}→${esc(r.route.arr)}</span><span class="dd">${when(r)}</span><span class="r">${r.pax.total} pax · ${n(r.payload.kg)} kg</span>`
-    : `<span><b>${esc(r.flight || "----")}</b></span><span class="g">${esc(r.route.dep || "?")}→${esc(r.route.arr || "?")}</span><span class="a" style="grid-column:span 2">incomplete</span>`).join("")}</div></div>`;
+    ? `<span><b>${esc(r.flight || "----")}</b></span><span>${esc(r.route.dep)}→${esc(r.route.arr)}</span><span class="dd">${when(r)}</span><span class="r">${r.pax.total} pax · ${n(r.payload.kg)} kg</span>`
+    : `<span><b>${esc(r.flight || "----")}</b></span><span>${esc(r.route.dep || "?")}→${esc(r.route.arr || "?")}</span><span class="dd" style="grid-column:span 2">incomplete</span>`).join("")}</div></div>`;
 }
 
 function sliders(r){
@@ -578,7 +570,9 @@ function render(){
   sliders(rs[0]);
   $("scr").innerHTML = aiBox(rs) + overview(rs) + rs.map((r, i) => card(r, i, rs.length)).join("");
   const okRs = rs.filter(r => r.ok);
-  $("askForm").hidden = !(ai.sample && !ai.busy && okRs.some(r => r.src !== "claude"));
+  $("askForm").hidden = !ai.sample;
+  $("askForm").disabled = ai.busy || !okRs.length;
+  $("askForm").textContent = ai.busy ? "Claude is calculating…" : okRs.length && okRs.every(r => r.src === "claude") ? "Recalculate with Claude" : "Calculate with Claude";
 }
 
 // ---------- Claude: every flight's figures come from Claude when the app runs inside Claude ----------
@@ -591,21 +585,20 @@ const aiFor = inp => { const e = aiStore[legKey(inp)]; return e && e.v ? e.v : n
 
 function aiBox(rs){
   const ok = rs.filter(r => r.ok), fromClaude = ok.filter(r => r.src === "claude").length;
-  const btn = (label, pri, attr) => `<button type="button" ${attr}${pri ? ' class="pri"' : ""}>${label}</button>`;
-  let t, b = "";
-  if(ai.busy){ t = `<b>Claude is calculating ${ok.length} flight${ok.length === 1 ? "" : "s"}…</b> This takes about 10 to 60 seconds.`; b = btn("Stop", false, "data-stop"); }
-  else if(!ai.sample){ t = ai.known ? `<b>Source: built-in rules of thumb.</b> Claude estimates work when you open this app in Claude (claude.ai or the Claude app).` : `<b>Source: built-in rules of thumb</b> <span class="dd">· checking for Claude…</span>`; }
-  else if(!ok.length) t = `<b>Claude</b> calculates as soon as the flight is complete.`;
-  else if(fromClaude === ok.length){ t = `<b class="g">Source: Claude</b> <span class="dd">· all ${ok.length} flight${ok.length === 1 ? "" : "s"}. Sliders and your own settings still override.</span>`; b = btn("Ask again", false, "data-ask data-again"); }
-  else { t = fromClaude ? `<b class="a">${ok.length - fromClaude} of ${ok.length} flights use the built-in rules.</b> Your inputs changed since Claude's last answer.` : `<b class="a">Showing built-in rules of thumb (fallback).</b> Ask Claude for a realistic estimate.`; b = btn("Calculate with Claude", true, "data-ask"); }
-  return `<div class="box aibox"><div class="t">${t}${ai.err ? `<br><span class="a">${esc(ai.err)}</span>` : ""}</div>${b}</div>`;
+  let t;
+  if(ai.busy) t = `<b>Claude is calculating ${ok.length} flight${ok.length === 1 ? "" : "s"}…</b> This takes about 10 to 60 seconds.`;
+  else if(!ai.sample) t = ai.known ? `<b>Source: built-in rules of thumb.</b> Claude estimates work when you open this app in Claude (claude.ai or the Claude app).` : `<b>Source: built-in rules of thumb</b> <span class="dd">· checking for Claude…</span>`;
+  else if(!ok.length) t = `Complete the flight, then press <b>Calculate with Claude</b>.`;
+  else if(fromClaude === ok.length) t = `<b>Source: Claude</b> <span class="dd">· all ${ok.length} flight${ok.length === 1 ? "" : "s"}. Sliders and your own settings still override.</span>`;
+  else t = fromClaude ? `<b>${ok.length - fromClaude} of ${ok.length} flights use the built-in rules.</b> Your inputs changed since Claude's last answer: press <b>Calculate with Claude</b>.` : `<b>Preliminary figures from built-in rules of thumb.</b> Press <b>Calculate with Claude</b> for the final estimate.`;
+  return `<div class="box aibox"><div class="t">${t}${ai.err ? `<br><span>${esc(ai.err)}</span>` : ""}</div></div>`;
 }
 
 function legData(r, i){
   const inp = r.input, d = new Date(r.time.utc), loc = new Date(r.time.utc + r.time.localOffset*36e5);
   const set = v => v && v !== "auto" ? v : "auto";
   return {
-    n: i + 1, flight: r.flight || "(none)", airline: inp.airline || "(not given)",
+    n: i + 1, flight: r.flight || "(none)", airline: (inp.airline || "").trim() || "not given: identify it from the flight number",
     from: `${r.route.dep}${r.route.depCity ? " " + r.route.depCity : ""}`, to: `${r.route.arr}${r.route.arrCity ? " " + r.route.arrCity : ""}`,
     distanceKm: r.route.distKnown ? r.route.distKm : "unknown",
     departureUtc: d.toISOString().slice(0, 16).replace("T", " ") + "Z",
@@ -617,26 +610,27 @@ function legData(r, i){
 }
 
 function prompt(ok){
-  return `You estimate realistic loads for flights a user will fly in a flight simulator. For each flight below, judge from your own knowledge: the airline and its business model, the route and who flies it, the season, public and school holidays in both countries, the weekday and the local time of day, and for a rotation that it is the same aircraft on the same day.
+  return `You estimate realistic passenger, baggage and cargo loads for planned flights. For each flight below, judge from your own knowledge: the airline and its business model, the route and who flies it, the season, public and school holidays in both countries, the weekday and the local time of day, and for a rotation that it is the same aircraft on the same day.
 
 The user's rules:
 - Adult passenger weight about 84 kg incl. hand baggage by default; adjust only if the passenger mix clearly suggests it. The app counts children as 35 kg and infants as 10 kg.
 - Average checked bag about 13 kg; 23 kg is the usual allowance limit, so only a small share is heavier. Leisure, long-haul and ski trips carry more and heavier bags; business trips few; low-cost passengers pay per bag, so fewer but fuller bags.
 - Low-cost carriers usually carry no belly cargo; leisure narrowbody charters usually none either. Full-service carriers carry mail and small freight on narrowbodies and much more freight on widebodies. Cargo must fit into max payload minus passengers and bags.
+- If the airline is not given, identify the operating airline from the flight number (IATA or ICAO prefix) and the route, and use its business model.
 - Respect userSettings when not "auto": carrierType and routeType are fixed; bellyCargo "no" means cargoKg 0, "yes" means some cargo; given adultKg or avgBagKg must be used as is.
 
 Flights (JSON):
 ${JSON.stringify(ok.map(legData), null, 1)}
 
 Reply with only a JSON object, no other text:
-{"flights":[{"n":1,"loadFactor":0.91,"premiumLoadFactor":null,"childShare":0.06,"infantShare":0.01,"bagsPerPax":0.85,"avgBagKg":14.2,"over23Share":0.06,"adultKg":84,"cargoKg":0,"cargoReason":"short reason, at most 10 words","carrierType":"lcc","routeType":"leisure","season":"short label, e.g. Peak summer, school holidays","whoOnBoard":"2 to 3 sentences on who is on board and why","notes":["2 to 4 short reasons for the numbers"]}]}
+{"flights":[{"n":1,"airline":"Airline name (ICAO)","loadFactor":0.91,"premiumLoadFactor":null,"childShare":0.06,"infantShare":0.01,"bagsPerPax":0.85,"avgBagKg":14.2,"over23Share":0.06,"adultKg":84,"cargoKg":0,"cargoReason":"short reason, at most 10 words","carrierType":"lcc","routeType":"leisure","season":"short label, e.g. Peak summer, school holidays","whoOnBoard":"2 to 3 sentences on who is on board and why","notes":["2 to 4 short reasons for the numbers"]}]}
 loadFactor is the economy cabin's share of seats sold (0 to 1); premiumLoadFactor only if there is a premium cabin, else null. childShare and infantShare are shares of passengers; bagsPerPax is checked bags per passenger; over23Share is the share of bags over 23 kg. carrierType is one of lcc, leisure, fsc, regional; routeType one of business, mixed, leisure, ski. One entry per flight, in the same order.`;
 }
 
 const clean = f => {
   const o = {}; if(!f || typeof f !== "object") return null;
   ["loadFactor","premiumLoadFactor","childShare","infantShare","bagsPerPax","avgBagKg","over23Share","adultKg","cargoKg"].forEach(k => { if(f[k] !== null && f[k] !== "" && Number.isFinite(+f[k])) o[k] = +f[k]; });
-  ["cargoReason","carrierType","routeType","season","whoOnBoard"].forEach(k => { if(typeof f[k] === "string") o[k] = f[k].slice(0, 900); });
+  ["airline","cargoReason","carrierType","routeType","season","whoOnBoard"].forEach(k => { if(typeof f[k] === "string") o[k] = f[k].slice(0, 900); });
   if(Array.isArray(f.notes)) o.notes = f.notes.filter(x => typeof x === "string").slice(0, 6).map(x => x.slice(0, 300));
   return o.loadFactor === undefined ? null : o;
 };
@@ -666,8 +660,7 @@ async function ask(again){
 }
 
 const toResults = () => { if(getComputedStyle($("tabIn")).display !== "none" && pages.clientWidth) pages.scrollTo({left: pages.clientWidth, behavior: "smooth"}); };
-$("scr").addEventListener("click", e => { if(e.target.closest("[data-stop]")) ai.ctl?.abort(); const a = e.target.closest("[data-ask]"); if(a) ask(a.hasAttribute("data-again")); });
-$("askForm").addEventListener("click", () => { toResults(); ask(false); });
+$("askForm").addEventListener("click", () => { const ok = lastRs.filter(r => r.ok); toResults(); ask(ok.length > 0 && ok.every(r => r.src === "claude")); });
 
 (async () => {
   const c = window.claude;
@@ -676,10 +669,7 @@ $("askForm").addEventListener("click", () => { toResults(); ask(false); });
   ai.known = true; render();
   try {
     const desktop = await c.use("desktop");
-    if(desktop && !desktop.fs && desktop.install){
-      const offer = st => { const open = st === "installed" && desktop.install.open; const b = $("install"); if(open || st === "available"){ b.hidden = false; b.textContent = open ? "Open app" : "Install as app"; b.onclick = () => desktop.install[open ? "open" : "request"]().then(offer, () => {}); } else if(st !== "opened" && st !== "cancelled") b.hidden = true; };
-      offer(await desktop.install.state());
-    } else if(desktop && desktop.app && desktop.app.dock){
+    if(desktop && desktop.app && desktop.app.dock){
       const cv = document.createElement("canvas"); cv.width = cv.height = 256; const g = cv.getContext("2d");
       g.fillStyle = "#1240e0"; g.fillRect(0, 0, 256, 256); g.fillStyle = "#fff";
       g.save(); g.translate(128, 128); g.rotate(-Math.PI/4); g.beginPath(); g.ellipse(0, 0, 92, 16, 0, 0, Math.PI*2); g.fill();
@@ -694,8 +684,6 @@ $("askForm").addEventListener("click", () => { toResults(); ask(false); });
 
 $("f").addEventListener("input", e => {
   const t = e.target;
-  if(t.id === "aircraft"){ const a = FLE.AIRCRAFT.find(x => x.type === t.value); if(a && (!$("seats").value || $("seats").dataset.auto === "1")){ $("seats").value = "Y" + a.seats; $("seats").dataset.auto = "1"; } }
-  if(t.id === "seats") $("seats").dataset.auto = "0";
   if(t.dataset.k){ const i = +t.closest(".legf").dataset.i; legs[i][t.dataset.k] = t.value; }
   if(t.id === "lfR") manual.lf = t.value;
   if(t.id === "cgR") manual.cargoKg = t.value;
@@ -707,7 +695,7 @@ $("addLeg").addEventListener("click", () => { legs.push({flight:"", arr:"", time
 $("legs").addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if(!b) return; legs.splice(+b.dataset.rm, 1); drawLegs(); render(); });
 $("lfAuto").addEventListener("click", () => { manual.lf = ""; render(); $("lfR").focus(); });
 $("cgAuto").addEventListener("click", () => { manual.cargoKg = ""; render(); $("cgR").focus(); });
-$("clear").addEventListener("click", () => { ["paxW","bagW"].forEach(k => $(k).value = ""); ["carrierType","routeType","belly"].forEach(k => $(k).value = "auto"); manual = {lf:"", cargoKg:""}; render(); });
+$("clear").addEventListener("click", () => { write({...Object.fromEntries(FIELDS.map(k => [k, ""])), carrierType:"auto", routeType:"auto", belly:"auto", vary:true, ret:false, legs:[], lf:"", cargoKg:"", ...soon()}); ai.err = ""; render(); $("flight").focus(); });
 
 // swipe pages on small screens: input is always the start page
 const pages = $("pages"), tabs = [$("tabIn"), $("tabOut")];
@@ -718,7 +706,8 @@ pages.addEventListener("scroll", () => { cancelAnimationFrame(syncTabs.f); syncT
 addEventListener("resize", () => { pages.scrollLeft = page() * pages.clientWidth; });
 pages.scrollLeft = 0;
 
-write({...EXAMPLE, ...store.get("fle-input", {})});
+const soon = () => { const d = new Date(Math.round((Date.now() + 30*6e4) / 3e5) * 3e5); return {date: d.toISOString().slice(0, 10), time: d.toISOString().slice(11, 16)}; };
+write({...EXAMPLE, ...store.get("fle-input", {}), ...soon()});
 render();
 }
 </script>
