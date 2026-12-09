@@ -166,7 +166,7 @@ input[type=range]{padding:0;border:0;background:none;min-height:32px;accent-colo
         <div><label for="belly">Belly cargo</label><select id="belly"><option value="auto">Auto</option><option value="yes">Yes</option><option value="no">No</option></select></div>
         <div><label for="paxW">Adult pax weight <small>kg incl. hand bag</small></label><input id="paxW" type="number" min="50" max="120" step="0.5" inputmode="decimal" placeholder="auto (84)"></div>
         <div><label for="bagW">Average bag weight <small>kg</small></label><input id="bagW" type="number" min="5" max="32" step="0.5" inputmode="decimal" placeholder="auto (13)"></div>
-        <div class="full"><label class="chk" style="font-size:14px"><input id="vary" type="checkbox" checked>Built-in rules: add realistic random variation (±3 %, repeatable per flight and date)</label></div>
+        <div class="full"><label class="chk" style="font-size:14px"><input id="vary" type="checkbox" checked>Browser calculation: add realistic random variation (±3 %, repeatable per flight and date)</label></div>
       </div>
     </fieldset>
   </details>
@@ -177,7 +177,7 @@ input[type=range]{padding:0;border:0;background:none;min-height:32px;accent-colo
     <div class="sl"><div class="slh"><label for="cgR">Cargo / mail</label><output id="cgOut" for="cgR"></output><button type="button" class="auto" id="cgAuto">Auto</button></div><input id="cgR" type="range" min="0" step="50"></div>
     <div class="hint">Move a slider to override the estimate on all flights. Auto hands it back to the model.</div>
   </fieldset>
-  <p class="note">Opened in Claude, the app asks Claude for each flight's load, bags, weights, cargo and passenger mix, using your Claude plan. Claude's answers are saved in this browser, so the same flight is not asked twice. Elsewhere, or if Claude is unavailable, built-in rules of thumb (season, weekday, local time, route and carrier type) are used and marked as such. Neither uses live booking data. Payload limits use typical published weights for the aircraft type. <span style="opacity:.7">Version 2026-12-09</span></p>
+  <p class="note">Opened in Claude, the app asks Claude for each flight's load, bags, weights, cargo and passenger mix, using your Claude plan. Claude's answers are saved in this browser, so the same flight is not asked twice. Elsewhere, or if Claude is unavailable, the browser calculates with built-in rules (season, weekday, local time, route and carrier type), marked as Browser calculation. Neither uses live booking data. Payload limits use typical published weights for the aircraft type. <span style="opacity:.7">Version 2026-12-09</span></p>
   <datalist id="apList"></datalist><datalist id="alList"></datalist>
 </form>
 </main>
@@ -521,7 +521,7 @@ function card(r, i, total){
   const tile = (lab, val, sub) => `<div class="box"><div class="lab">${lab}</div><div class="val">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
   const cls = r.byClass.length > 1 ? `<br>${r.byClass.map(c => `${c.cls} ${c.pax}/${c.seats}`).join(" · ")}` : "";
   return `<div class="card">${legLabel(i, total, r)}
-    <div class="box hd"><span class="fl">${esc(r.flight || "----")}</span><span class="rt2">${esc(r.route.dep)}→${esc(r.route.arr)}</span><span class="src ${r.src}">${r.src === "claude" ? "Claude" : "Rules of thumb"}</span>
+    <div class="box hd"><span class="fl">${esc(r.flight || "----")}</span><span class="rt2">${esc(r.route.dep)}→${esc(r.route.arr)}</span><span class="src ${r.src}">${r.src === "claude" ? "AI-generated" : "Browser calculation"}</span>
       <div class="meta"><b style="color:var(--ink)">${when(r)}</b> · ${r.time.weekday} ${lt} local · ${esc(r.aircraft || "aircraft ?")} · ${esc(r.airline)}</div>
       <div class="meta">${r.route.distKnown ? n(r.route.distKm)+" km" : "distance ?"} · ${esc(r.route.label)} · ${esc(r.time.season)} · ${esc(r.carrierLabel)}</div></div>
     <div class="top2">
@@ -587,10 +587,10 @@ function aiBox(rs){
   const ok = rs.filter(r => r.ok), fromClaude = ok.filter(r => r.src === "claude").length;
   let t;
   if(ai.busy) t = `<b>Claude is calculating ${ok.length} flight${ok.length === 1 ? "" : "s"}…</b> This takes about 10 to 60 seconds.`;
-  else if(!ai.sample) t = ai.known ? `<b>Source: built-in rules of thumb.</b> Claude estimates work when you open this app in Claude (claude.ai or the Claude app).` : `<b>Source: built-in rules of thumb</b> <span class="dd">· checking for Claude…</span>`;
+  else if(!ai.sample) t = ai.known ? `<b>Browser calculation.</b> AI-generated estimates work when you open this app in Claude (claude.ai or the Claude app).` : `<b>Browser calculation</b> <span class="dd">· checking for Claude…</span>`;
   else if(!ok.length) t = `Complete the flight, then press <b>Calculate with Claude</b>.`;
-  else if(fromClaude === ok.length) t = `<b>Source: Claude</b> <span class="dd">· all ${ok.length} flight${ok.length === 1 ? "" : "s"}. Sliders and your own settings still override.</span>`;
-  else t = fromClaude ? `<b>${ok.length - fromClaude} of ${ok.length} flights use the built-in rules.</b> Your inputs changed since Claude's last answer: press <b>Calculate with Claude</b>.` : `<b>Preliminary figures from built-in rules of thumb.</b> Press <b>Calculate with Claude</b> for the final estimate.`;
+  else if(fromClaude === ok.length) t = `<b>AI-generated by Claude</b> <span class="dd">· all ${ok.length} flight${ok.length === 1 ? "" : "s"}. Sliders and your own settings still override.</span>`;
+  else t = fromClaude ? `<b>${ok.length - fromClaude} of ${ok.length} flights are browser calculations.</b> Your inputs changed since Claude's last answer: press <b>Calculate with Claude</b>.` : `<b>Browser calculation (preliminary).</b> Press <b>Calculate with Claude</b> for the AI-generated estimate.`;
   return `<div class="box aibox"><div class="t">${t}${ai.err ? `<br><span>${esc(ai.err)}</span>` : ""}</div></div>`;
 }
 
@@ -647,15 +647,15 @@ async function ask(again){
     ok.forEach((r, i) => { const v = clean(list.find(f => +f?.n === i + 1) || list[i]); if(v){ aiStore[legKey(r.input)] = {v, t: Date.now()}; got++; } });
     const keys = Object.keys(aiStore).sort((a, b) => aiStore[b].t - aiStore[a].t); keys.slice(80).forEach(k => delete aiStore[k]);
     store.set("fle-claude", aiStore);
-    if(got < ok.length) ai.err = `Claude answered for ${got} of ${ok.length} flights; the rest use the built-in rules.`;
+    if(got < ok.length) ai.err = `Claude answered for ${got} of ${ok.length} flights; the rest are browser calculations.`;
   } catch(e){
     const c = e && e.code;
-    if(["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed"].includes(c)){ ai.sample = null; ai.err = c === "not_granted" ? "Claude was not allowed for this app, so the built-in rules are used. Reload the page to be asked again." : "Claude is not available here, so the built-in rules are used."; }
+    if(["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed"].includes(c)){ ai.sample = null; ai.err = c === "not_granted" ? "Claude was not allowed for this app, so the browser calculates instead. Reload the page to be asked again." : "Claude is not available here, so the browser calculates instead."; }
     else if(c === "cancelled") ai.err = "";
-    else if(c === "rate_limited") ai.err = "Claude is busy or your usage limit is reached. Try again later; the built-in rules are shown meanwhile.";
+    else if(c === "rate_limited") ai.err = "Claude is busy or your usage limit is reached. Try again later; the browser calculation is shown meanwhile.";
     else if(c === "session_expired") ai.err = "Please sign in to Claude again.";
     else if(c === "invalid_json") ai.err = "Claude's answer could not be read. Try again.";
-    else ai.err = "Claude could not answer right now. Try again; the built-in rules are shown meanwhile.";
+    else ai.err = "Claude could not answer right now. Try again; the browser calculation is shown meanwhile.";
   } finally { ai.busy = false; ai.ctl = null; render(); }
 }
 
